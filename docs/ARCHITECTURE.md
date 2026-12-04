@@ -143,7 +143,7 @@ Zero polling, zero wake-ups.
 ## 6. State and persistence
 
 * Zustand stores (`src/state`) for alarms, saved places, history and settings, each
-  persisted through one generic `createPersistedStore` helper to AsyncStorage with a
+  persisted through one generic `createPersistentStore` helper to AsyncStorage with a
   schema version and migration hook.
 * History is capped (100 entries); no location trails are stored — only the
   destination, radius and outcome of each alarm.
