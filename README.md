@@ -147,4 +147,5 @@ touches the OS → store field → screen. The architecture document explains ea
 
 * [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — monitoring design, state machine, alerting, persistence
 * [docs/TESTING.md](docs/TESTING.md) — unit tests, simulator, mock locations, device test plan, battery measurement
+* [docs/RUN_IN_CODESPACES.md](docs/RUN_IN_CODESPACES.md) — beginner guide: build and install from GitHub Codespaces
 * [docs/LIMITATIONS.md](docs/LIMITATIONS.md) — what no app can guarantee, and what is not yet verified

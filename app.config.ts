@@ -10,6 +10,12 @@ import type { ConfigContext, ExpoConfig } from 'expo/config';
 
 const IS_DEV = process.env.APP_VARIANT === 'development';
 
+/**
+ * Your Expo project ID, needed for cloud builds (EAS). `npx eas-cli@latest init` creates
+ * the project and prints the ID; paste it between the quotes. Leave empty for local builds.
+ */
+const EAS_PROJECT_ID = '';
+
 const ALARM_SOUNDS = ['./assets/sounds/beacon.wav', './assets/sounds/chime.wav', './assets/sounds/pulse.wav'];
 
 const LOCATION_ALWAYS_REASON =
@@ -108,5 +114,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   ],
   experiments: {
     typedRoutes: true,
+  },
+  extra: {
+    ...config.extra,
+    ...(EAS_PROJECT_ID ? { eas: { projectId: EAS_PROJECT_ID } } : {}),
   },
 });
