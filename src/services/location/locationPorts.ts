@@ -27,10 +27,10 @@ export const expoGeofences: GeofencePort = {
   isRunning: () => Location.hasStartedGeofencingAsync(GEOFENCE_TASK),
 };
 
-const ACTIVITY: Record<TrackingPlan['activity'], Location.LocationActivityType> = {
-  fitness: Location.LocationActivityType.Fitness,
-  automotive: Location.LocationActivityType.AutomotiveNavigation,
-  otherNavigation: Location.LocationActivityType.OtherNavigation,
+const ACTIVITY: Record<TrackingPlan['activity'], Location.ActivityType> = {
+  fitness: Location.ActivityType.Fitness,
+  automotive: Location.ActivityType.AutomotiveNavigation,
+  otherNavigation: Location.ActivityType.OtherNavigation,
 };
 
 /** Background location updates, used only near a destination (see trackingPolicy). */

@@ -62,7 +62,14 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       // Without it they fall back to best-effort timing (handled in code).
       'android.permission.SCHEDULE_EXACT_ALARM',
     ],
-    blockedPermissions: ['android.permission.RECORD_AUDIO'],
+    // Added by library defaults but never used by NearYet: keep the permission list minimal.
+    blockedPermissions: [
+      'android.permission.RECORD_AUDIO',
+      'android.permission.SYSTEM_ALERT_WINDOW',
+      'android.permission.READ_EXTERNAL_STORAGE',
+      'android.permission.WRITE_EXTERNAL_STORAGE',
+      'android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK',
+    ],
   },
   plugins: [
     'expo-router',
@@ -70,6 +77,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       'expo-location',
       {
         locationAlwaysAndWhenInUsePermission: LOCATION_ALWAYS_REASON,
+        locationAlwaysPermission: LOCATION_ALWAYS_REASON,
         locationWhenInUsePermission: LOCATION_WHEN_IN_USE_REASON,
         isIosBackgroundLocationEnabled: true,
         isAndroidBackgroundLocationEnabled: true,
@@ -85,7 +93,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
         enableRemoteNotifications: false,
       },
     ],
-    ['expo-audio', { microphonePermission: false, recordAudioAndroid: false }],
+    ['expo-audio', { microphonePermission: false, recordAudioAndroid: false, enableBackgroundPlayback: false }],
     '@maplibre/maplibre-react-native',
     [
       'expo-build-properties',
