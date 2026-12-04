@@ -172,7 +172,10 @@ function onFix(t: TransitionBuilder, fix: LocationFix): Transition {
 
 function onRegionEnter(t: TransitionBuilder, ringKind: RingKind, cachedFix: LocationFix | null): Transition {
   const alarm = t.alarm;
-  if (ringKind === 'approach') return t.patch({ insideApproach: true }).done();
+  if (ringKind === 'approach') {
+    // If our last fix said "outside", the user has since moved: that distance is stale.
+    return t.patch(alarm.runtime.insideApproach ? {} : { insideApproach: true, lastFixAt: null }).done();
+  }
   if (alarm.runtime.status !== 'armed' || alarm.runtime.awaitingExit) return t.done();
 
   if (ringKind === 'early') {
