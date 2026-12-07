@@ -1,24 +1,32 @@
 import { Redirect, router } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
 import { defaultAlarmSettings } from '../../domain/alarm/factory';
+import { useOnline } from '../../services/network/connectivity';
 import { useActiveAlarms, usePreferences, useSavedPlaces } from '../../state/hooks';
 import type { SavedPlace } from '../../state/stores';
-import { Button, EmptyState, Screen, Section, Text } from '../../ui/components';
-import { spacing } from '../../ui/theme';
+import { Button, EmptyState, Icon, Screen, Section, StatusDot, Tappable, Text } from '../../ui/components';
+import { PAGE, radii, spacing, useTheme } from '../../ui/theme';
 import { startAlarm } from '../shared/startAlarm';
+import { useCurrentLocation } from '../shared/useCurrentLocation';
 import { ActiveAlarmCard } from './ActiveAlarmCard';
-import { MonitoringStatus } from './MonitoringStatus';
+import { MonitoringLine, ReadinessNotice } from './MonitoringStatus';
+
+const today = () => new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
 
 export function HomeScreen() {
   const prefs = usePreferences();
   const alarms = useActiveAlarms();
   const places = useSavedPlaces();
+  const online = useOnline();
+  // One bounded read (a cached fix if recent), only to show distances on the cards.
+  const { fix } = useCurrentLocation();
+  const { colors } = useTheme();
   const [starting, setStarting] = useState<string | null>(null);
 
   // Favourites most likely to be wanted: most used, then most recent.
   const quick = useMemo(
-    () => [...places].sort((a, b) => b.useCount - a.useCount || (b.lastUsedAt ?? 0) - (a.lastUsedAt ?? 0)).slice(0, 6),
+    () => [...places].sort((a, b) => b.useCount - a.useCount || (b.lastUsedAt ?? 0) - (a.lastUsedAt ?? 0)).slice(0, 8),
     [places],
   );
 
@@ -40,56 +48,78 @@ export function HomeScreen() {
   return (
     <Screen>
       <View style={styles.header}>
-        <Text variant="display" accessibilityRole="header">
-          NearYet
+        <View style={styles.dateRow}>
+          <Text variant="overline" color="textMuted">
+            {today()}
+          </Text>
+          {!online && <StatusDot tone="textFaint" label="Offline" />}
+        </View>
+        <Text variant="largeTitle" accessibilityRole="header">
+          Where to?
         </Text>
-        <Text color="textMuted">Sleep on the way. We’ll wake you before your stop.</Text>
       </View>
 
-      <MonitoringStatus />
+      <Tappable accessibilityRole="search" accessibilityLabel="Search for a destination" onPress={() => router.push('/create')} style={[styles.search, { backgroundColor: colors.surface }]}>
+        <Icon name="search" size={20} color="textMuted" />
+        <Text variant="body" color="textFaint" style={styles.flex}>
+          Station, address or place
+        </Text>
+        <Icon name="add" size={22} color="text" />
+      </Tappable>
 
-      <Button label="New arrival alarm" icon="add" size="lg" onPress={() => router.push('/create')} />
+      <ReadinessNotice />
 
       {quick.length > 0 && (
-        <Section title="Quick alarm">
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.quick}>
+        <Section title="Quick start">
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.quick} style={styles.bleed}>
             {quick.map((p) => (
-              <Button
+              <Tappable
                 key={p.id}
-                label={p.name}
-                icon="flash"
-                variant="secondary"
-                loading={starting === p.id}
-                disabled={starting != null && starting !== p.id}
-                accessibilityHint={`Starts an alarm for ${p.name} right away`}
+                accessibilityRole="button"
+                accessibilityLabel={`Start alarm for ${p.name}`}
+                accessibilityHint="Starts right away with this place's saved radius and travel mode"
+                disabled={starting != null}
                 onPress={() => void quickStart(p)}
-              />
+                style={[styles.quickChip, { backgroundColor: colors.surface }]}
+              >
+                {starting === p.id ? <ActivityIndicator size="small" color={colors.textMuted} /> : <Icon name="flash-outline" size={15} color="textMuted" />}
+                <Text variant="callout" numberOfLines={1} style={styles.quickLabel}>
+                  {p.name}
+                </Text>
+              </Tappable>
             ))}
           </ScrollView>
-          <Text variant="caption" color="textMuted">
-            One tap starts an alarm with that place’s saved radius and travel mode.
-          </Text>
         </Section>
       )}
 
-      <Section title={alarms.length ? `Active alarms (${alarms.length})` : 'Active alarms'}>
+      <Section title={alarms.length ? `Active · ${alarms.length}` : 'Active'}>
         {alarms.length === 0 ? (
-          <EmptyState
-            icon="navigate-circle-outline"
-            title="No active alarms"
-            body="Pick a destination and a radius. When you get close, your phone rings — even if it's locked."
-          />
+          <EmptyState icon="navigate-outline" title="No alarms yet" body="Pick a destination and NearYet wakes you as you get close — even with the screen locked, even offline." />
         ) : (
-          alarms.map((a) => <ActiveAlarmCard key={a.id} alarm={a} />)
+          <>
+            <View style={styles.statusLine}>
+              <MonitoringLine />
+            </View>
+            {alarms.map((a) => (
+              <ActiveAlarmCard key={a.id} alarm={a} here={fix} />
+            ))}
+          </>
         )}
       </Section>
 
-      {__DEV__ && <Button label="Location simulator (dev)" icon="construct-outline" variant="ghost" onPress={() => router.push('/dev/simulator')} />}
+      {__DEV__ && <Button label="Location simulator (dev)" icon="construct-outline" variant="ghost" size="sm" onPress={() => router.push('/dev/simulator')} />}
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  header: { gap: spacing.xs, paddingTop: spacing.sm },
-  quick: { gap: spacing.sm },
+  flex: { flex: 1 },
+  header: { gap: spacing.xs, paddingTop: spacing.lg },
+  dateRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  search: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 56, borderRadius: radii.lg, paddingHorizontal: spacing.lg },
+  bleed: { marginHorizontal: -PAGE },
+  quick: { gap: spacing.sm, paddingHorizontal: PAGE },
+  quickChip: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm - 2, minHeight: 40, paddingHorizontal: spacing.md + 2, borderRadius: radii.pill, maxWidth: 220 },
+  quickLabel: { flexShrink: 1 },
+  statusLine: { paddingHorizontal: spacing.xs, marginTop: -spacing.xs },
 });

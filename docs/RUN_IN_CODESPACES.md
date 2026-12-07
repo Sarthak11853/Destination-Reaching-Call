@@ -63,7 +63,7 @@ This takes 2–5 minutes. Yellow `WARN` lines are normal. Red `ERR!` lines are n
 npm run verify
 ```
 
-This checks the code. The end should say **Tests: 52 passed, 52 total**.
+This checks the code. The end should say **Tests: 65 passed, 65 total**.
 
 ## Step 4 — Create an Expo account and log in
 
@@ -155,8 +155,8 @@ NearYet walks you through this. For alarms to work with the screen locked:
 
 ## Step 9 — Try it
 
-1. In NearYet’s **Settings** tab, tap the test alarm button to hear the sound and feel the vibration.
-2. On the Home screen, tap **New arrival alarm**, search for a place, set the radius, and tap
+1. In NearYet’s **Settings** tab, tap **Play test sound** to hear the sound and feel the vibration.
+2. On the Home screen, tap **Where to?**, search for a place, set the radius, and tap
    **Start alarm**.
 3. For a real test, set an alarm about 1 km away, lock the phone and walk or ride
    there. `docs/TESTING.md` has a full checklist.
@@ -214,4 +214,5 @@ npx eas-cli@latest build --profile preview --platform ios
 | The Codespace stopped or disappeared | It sleeps after about 30 minutes of no use. Reopen it from https://github.com/codespaces; your files are still there |
 | `EAS project not configured` / missing project ID | Step 5: the ID must be pasted in `app.config.ts` and the file saved |
 | Alarm didn't ring with the screen locked | Run the readiness check in the app; location must be **Allow all the time** and battery **Unrestricted** |
-| Map is blank | The map needs internet the first time; check the phone's connection |
+| Map shows no streets | Streets need internet the first time. The area around an active alarm is saved for offline use while the app is open and online |
+| New version doesn't install over the old one / crashes on start | This update adds a native module (expo-network): build a new app with step 6 instead of only restarting the dev server |

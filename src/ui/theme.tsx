@@ -1,46 +1,57 @@
 import { createContext, type ReactNode, useContext, useMemo } from 'react';
-import { useColorScheme } from 'react-native';
+import { type TextStyle, useColorScheme } from 'react-native';
 import { usePreferences } from '../state/hooks';
 
+/**
+ * Design tokens. The look is deliberately quiet: a monochrome base (text-coloured
+ * buttons on white or near-black), one accent for the alarm itself (map rings, sliders,
+ * switches), and colour for status only. Change the brand here and nowhere else.
+ */
 const palette = {
   light: {
-    background: '#F5F7FB',
-    surface: '#FFFFFF',
-    surfaceAlt: '#EDF1F8',
-    text: '#0B1220',
-    textMuted: '#5B6476',
-    border: '#E1E6EF',
-    primary: '#2F6BFF',
-    primaryMuted: '#E3ECFF',
+    background: '#FFFFFF',
+    surface: '#F4F4F6',
+    surfaceAlt: '#E9E9EE',
+    elevated: '#FFFFFF',
+    text: '#0E0E12',
+    textMuted: '#6C6C78',
+    textFaint: '#A5A5B0',
+    border: '#E7E7EC',
+    primary: '#0E0E12',
     onPrimary: '#FFFFFF',
-    success: '#13945F',
-    successMuted: '#DDF5EA',
-    warning: '#B7791F',
-    warningMuted: '#FDF1DC',
-    danger: '#D93D42',
-    dangerMuted: '#FDE4E4',
-    mapRadius: '#2F6BFF',
-    mapEarly: '#B7791F',
-    overlay: 'rgba(11,18,32,0.45)',
+    accent: '#5B5BD6',
+    accentMuted: '#EEEEFC',
+    onAccent: '#FFFFFF',
+    success: '#1A9A55',
+    successMuted: '#E7F6EE',
+    warning: '#B25E09',
+    warningMuted: '#FCF1E3',
+    danger: '#DC3D43',
+    dangerMuted: '#FCEBEC',
+    mapEarly: '#B25E09',
+    overlay: 'rgba(14,14,18,0.38)',
   },
   dark: {
-    background: '#0A0F1C',
-    surface: '#131B2D',
-    surfaceAlt: '#1B2540',
-    text: '#F2F5FA',
-    textMuted: '#97A1B6',
-    border: '#24304A',
-    primary: '#5B8CFF',
-    primaryMuted: '#1C2B52',
-    onPrimary: '#FFFFFF',
-    success: '#34C38A',
-    successMuted: '#123326',
-    warning: '#F0B54A',
-    warningMuted: '#3A2C10',
-    danger: '#FF6B6F',
-    dangerMuted: '#3D1517',
-    mapRadius: '#5B8CFF',
-    mapEarly: '#F0B54A',
+    background: '#0B0B0D',
+    surface: '#17171B',
+    surfaceAlt: '#212126',
+    elevated: '#1B1B20',
+    text: '#F3F3F6',
+    textMuted: '#9A9AA6',
+    textFaint: '#5F5F6B',
+    border: '#26262C',
+    primary: '#F3F3F6',
+    onPrimary: '#0B0B0D',
+    accent: '#8D8DF7',
+    accentMuted: '#20203B',
+    onAccent: '#0B0B0D',
+    success: '#3DD68C',
+    successMuted: '#11281C',
+    warning: '#F2A73A',
+    warningMuted: '#2C2112',
+    danger: '#FF6B70',
+    dangerMuted: '#301618',
+    mapEarly: '#F2A73A',
     overlay: 'rgba(0,0,0,0.6)',
   },
 } as const;
@@ -48,17 +59,26 @@ const palette = {
 export type ColorName = keyof (typeof palette)['light'];
 export type Colors = Record<ColorName, string>;
 
-export const spacing = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 } as const;
-export const radii = { sm: 8, md: 12, lg: 18, xl: 26, pill: 999 } as const;
+export const spacing = { xxs: 2, xs: 4, sm: 8, md: 12, lg: 16, xl: 20, xxl: 28, xxxl: 40 } as const;
+export const radii = { sm: 10, md: 14, lg: 20, xl: 28, pill: 999 } as const;
+/** Horizontal page margin. */
+export const PAGE = spacing.xl;
+
+const numeric: TextStyle['fontVariant'] = ['tabular-nums'];
 
 export const typography = {
-  display: { fontSize: 34, lineHeight: 40, fontWeight: '700' },
-  title: { fontSize: 24, lineHeight: 30, fontWeight: '700' },
-  heading: { fontSize: 18, lineHeight: 24, fontWeight: '600' },
+  /** Large thin numbers: distances and radii. */
+  hero: { fontSize: 56, lineHeight: 62, fontWeight: '300', letterSpacing: -1.5, fontVariant: numeric },
+  largeTitle: { fontSize: 32, lineHeight: 38, fontWeight: '700', letterSpacing: -0.8 },
+  title: { fontSize: 24, lineHeight: 30, fontWeight: '700', letterSpacing: -0.4 },
+  number: { fontSize: 28, lineHeight: 34, fontWeight: '400', letterSpacing: -0.6, fontVariant: numeric },
+  headline: { fontSize: 17, lineHeight: 22, fontWeight: '600', letterSpacing: -0.2 },
   body: { fontSize: 16, lineHeight: 22, fontWeight: '400' },
-  label: { fontSize: 14, lineHeight: 18, fontWeight: '600' },
-  caption: { fontSize: 13, lineHeight: 18, fontWeight: '400' },
-} as const;
+  callout: { fontSize: 15, lineHeight: 20, fontWeight: '500' },
+  subhead: { fontSize: 14, lineHeight: 19, fontWeight: '400' },
+  caption: { fontSize: 12, lineHeight: 16, fontWeight: '500' },
+  overline: { fontSize: 12, lineHeight: 16, fontWeight: '600', letterSpacing: 0.7, textTransform: 'uppercase' },
+} satisfies Record<string, TextStyle>;
 export type TypographyVariant = keyof typeof typography;
 
 export interface Theme {

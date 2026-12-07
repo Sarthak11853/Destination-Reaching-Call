@@ -10,10 +10,13 @@ export type SearchState =
   | { status: 'idle' }
   | { status: 'loading' }
   | { status: 'results'; results: PlaceSuggestion[]; source: 'search' | 'parsed' }
-  | { status: 'error'; message: string };
+  | { status: 'error'; message: string }
+  /** Needs the network, and there is none: callers show on-device places instead. */
+  | { status: 'offline' };
 
 const IDLE: SearchState = { status: 'idle' };
 const LOADING: SearchState = { status: 'loading' };
+const OFFLINE: SearchState = { status: 'offline' };
 
 const coordinateLabel = ({ latitude, longitude }: LatLng) => `${latitude.toFixed(5)}, ${longitude.toFixed(5)}`;
 
@@ -21,13 +24,14 @@ const coordinateLabel = ({ latitude, longitude }: LatLng) => `${latitude.toFixed
  * Turns whatever the user typed or pasted into place suggestions:
  * coordinates and full Google Maps links are parsed offline (derived during render, no
  * state); short links take one redirect; anything else is a debounced, cancellable
- * Photon search. Async answers are keyed by the query that produced them, so a late
+ * Photon search (skipped while offline). Async answers are keyed by the query that produced them, so a late
  * response for an old query can never be shown.
  */
-export function usePlaceSearch(query: string, near: LatLng | null): SearchState {
+export function usePlaceSearch(query: string, near: LatLng | null, online = true): SearchState {
   const text = query.trim();
   const parsed = useMemo(() => parseLocationInput(text), [text]);
-  const needsNetwork = parsed.kind === 'shortLink' || (parsed.kind === 'none' && text.length >= SEARCH.minQueryLength);
+  const wantsNetwork = parsed.kind === 'shortLink' || (parsed.kind === 'none' && text.length >= SEARCH.minQueryLength);
+  const needsNetwork = wantsNetwork && online;
   const [answer, setAnswer] = useState<{ query: string; state: SearchState } | null>(null);
 
   useEffect(() => {
@@ -73,7 +77,8 @@ export function usePlaceSearch(query: string, near: LatLng | null): SearchState 
     if (parsed.kind === 'coordinates') {
       return { status: 'results', source: 'parsed', results: [{ id: 'parsed', name: parsed.label ?? 'Dropped pin', address: coordinateLabel(parsed.coordinate), coordinate: parsed.coordinate }] };
     }
+    if (wantsNetwork && !online) return OFFLINE;
     if (!needsNetwork) return IDLE;
     return answer?.query === text ? answer.state : LOADING;
-  }, [parsed, needsNetwork, answer, text]);
+  }, [parsed, wantsNetwork, online, needsNetwork, answer, text]);
 }

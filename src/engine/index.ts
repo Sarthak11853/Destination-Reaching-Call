@@ -1,6 +1,7 @@
 import { notificationAlerts } from '../services/alerts/notificationAlerts';
 import { regionBackups } from '../services/alerts/regionBackups';
 import { expoGeofences, expoTracking } from '../services/location/locationPorts';
+import { connectivity } from '../services/network/connectivity';
 import { MonitoringEngine } from './MonitoringEngine';
 
 /**
@@ -12,6 +13,7 @@ export const engine = new MonitoringEngine({
   tracking: expoTracking,
   alerts: notificationAlerts,
   backups: regionBackups,
+  connectivity,
   now: Date.now,
 });
 

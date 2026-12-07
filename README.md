@@ -10,8 +10,10 @@ the screen locked or another app open.
 * **Private.** No account, no server, no analytics. Your location is never uploaded or
   stored as a trail; only destinations, saved places and a capped alarm history are kept
   on the device. *Settings → Delete all data* removes everything.
-* **Offline once set up.** Geofencing, alarm logic, sounds and storage are on-device.
-  The network is used only for map tiles and place search.
+* **Works offline.** Alarm logic, GPS, sounds and storage are on-device. Offline,
+  NearYet switches from network-assisted geofencing to periodic GPS, search falls back
+  to your saved and recent places, and the map around each active alarm is kept for
+  offline use.
 * **Honest.** The readiness check tells you exactly what could stop an alarm from
   ringing on *your* phone. See [docs/LIMITATIONS.md](docs/LIMITATIONS.md).
 
@@ -19,7 +21,7 @@ the screen locked or another app open.
 
 | Area | What you get |
 | --- | --- |
-| Destination | Search (OpenStreetMap / Photon), drop or drag a pin, paste coordinates (decimal or DMS), `geo:` URIs, or Google Maps links (full links parsed offline, short links resolved with one request) |
+| Destination | Search (OpenStreetMap / Photon) with saved and recent places first (and offline), drop or drag a pin, paste coordinates (decimal or DMS), `geo:` URIs, or Google Maps links (full links parsed offline, short links resolved with one request) |
 | Radius | 100 m – 20 km on a log-scale slider, drawn on the map; **smart radius** from travel mode, warning minutes, observed speed and GPS accuracy |
 | Travel modes | Walk, bicycle, car, bus, metro, train — they tune smart radius, tracking lead distance and implausible-fix filtering |
 | Alerts | Custom sound (3 built-in), vibration pattern (4), notification; **sleep mode** repeats until you respond; full-screen in-app alarm |
@@ -107,6 +109,7 @@ simulator is compiled out (see [docs/TESTING.md](docs/TESTING.md#release-bundle-
 | Exact alarms | Android 12+ | Exact timing for snooze and sleep-mode follow-ups; without it timing is best-effort |
 | Boot completed | Android | Restore geofences after a reboot |
 | Vibrate | Android | Vibration patterns |
+| Network state | Android | Detect offline mode, to switch from network-assisted geofencing to the GPS backup and to show the offline map and search |
 | Time-sensitive notifications | iOS entitlement | Lets arrival alerts break through Focus modes you allow |
 
 Blocked explicitly so libraries cannot add them: microphone, overlay, storage, media

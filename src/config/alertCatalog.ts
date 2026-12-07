@@ -4,7 +4,7 @@ import type { SoundId, VibrationId } from '../domain/alarm/types';
 export const SOUNDS: Record<SoundId, { label: string; file: string; asset: number }> = {
   beacon: { label: 'Beacon', file: 'beacon.wav', asset: require('../../assets/sounds/beacon.wav') },
   chime: { label: 'Chime', file: 'chime.wav', asset: require('../../assets/sounds/chime.wav') },
-  pulse: { label: 'Pulse (loud)', file: 'pulse.wav', asset: require('../../assets/sounds/pulse.wav') },
+  pulse: { label: 'Loud', file: 'pulse.wav', asset: require('../../assets/sounds/pulse.wav') },
 };
 
 /**

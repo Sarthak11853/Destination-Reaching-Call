@@ -5,11 +5,24 @@ import type { Alarm, TravelMode } from '../alarm/types';
 import { outerTriggerRadiusM, trackingMarginsM } from './rings';
 
 /**
- * Decides how hard to use location hardware. 'off' = geofences only (no GPS, no code
- * running). 'approach' = Wi-Fi/cell accuracy. 'final' = GPS. One tracking session
- * serves all alarms, at the most demanding tier any alarm needs.
+ * Decides how hard to use location hardware. One tracking session serves all alarms,
+ * at the most demanding tier any alarm needs.
+ *
+ * - 'off'      geofences only: no GPS, no app code running.
+ * - 'backup'   only when Wi-Fi/cell positioning is unavailable (Android without
+ *              internet), so geofences can't be trusted: occasional GPS checks.
+ * - 'approach' near the destination: Wi-Fi/cell accuracy (GPS when offline).
+ * - 'final'    the last minute or so: GPS.
  */
-export type TrackingTier = 'off' | 'approach' | 'final';
+export type TrackingTier = 'off' | 'backup' | 'approach' | 'final';
+
+/** What the phone can do on its own right now. */
+export interface LocationEnvironment {
+  /** Wi-Fi/cell positioning works. OS geofences and balanced accuracy depend on it. */
+  coarseAvailable: boolean;
+}
+
+export const ONLINE: LocationEnvironment = { coarseAvailable: true };
 
 export interface TrackingPlan {
   tier: TrackingTier;
@@ -21,7 +34,7 @@ export interface TrackingPlan {
   destinations: string[];
 }
 
-const TIER_RANK: Record<TrackingTier, number> = { off: 0, approach: 1, final: 2 };
+const TIER_RANK: Record<TrackingTier, number> = { off: 0, backup: 1, approach: 2, final: 3 };
 /** A distance older than this no longer decides the tier on its own. */
 const DISTANCE_TRUST_MS = 15 * 60_000;
 
@@ -36,36 +49,68 @@ export function isTrackable(alarm: Alarm, clock: Clock): boolean {
   return true;
 }
 
-export function tierForAlarm(alarm: Alarm, clock: Clock, currentTier: TrackingTier): TrackingTier {
-  if (!isTrackable(alarm, clock)) return 'off';
-  const { lastDistanceM: d, lastFixAt, lastSpeedMps, insideApproach } = alarm.runtime;
-  if (d != null && lastFixAt != null && clock.now - lastFixAt < DISTANCE_TRUST_MS) {
-    const outer = outerTriggerRadiusM(alarm);
-    const margins = trackingMarginsM(alarm, lastSpeedMps);
-    if (d <= outer + margins.finalM) return 'final';
-    const hysteresis = currentTier === 'off' ? 1 : TRACKING.exitHysteresisFactor;
-    return d <= outer + margins.approachM * hysteresis ? 'approach' : 'off';
-  }
-  return insideApproach ? 'approach' : 'off';
+/** The alarm's last distance, if recent enough to plan with. */
+function trustedDistanceM(alarm: Alarm, clock: Clock): number | null {
+  const { lastDistanceM: d, lastFixAt } = alarm.runtime;
+  return d != null && lastFixAt != null && clock.now - lastFixAt < DISTANCE_TRUST_MS ? d : null;
 }
 
-export function planTracking(alarms: Alarm[], clock: Clock, currentTier: TrackingTier): TrackingPlan {
+export function tierForAlarm(alarm: Alarm, clock: Clock, currentTier: TrackingTier, env: LocationEnvironment = ONLINE): TrackingTier {
+  if (!isTrackable(alarm, clock)) return 'off';
+  const fallback: TrackingTier = env.coarseAvailable ? 'off' : 'backup';
+  const d = trustedDistanceM(alarm, clock);
+  if (d != null) {
+    const outer = outerTriggerRadiusM(alarm);
+    const margins = trackingMarginsM(alarm, alarm.runtime.lastSpeedMps);
+    if (d <= outer + margins.finalM) return 'final';
+    const tracking = currentTier === 'approach' || currentTier === 'final';
+    const hysteresis = tracking ? TRACKING.exitHysteresisFactor : 1;
+    return d <= outer + margins.approachM * hysteresis ? 'approach' : fallback;
+  }
+  return alarm.runtime.insideApproach ? 'approach' : fallback;
+}
+
+/**
+ * Offline backup interval for one alarm: about half the time it would take to reach
+ * the approach ring at the mode's top speed, so at least one GPS check lands before it.
+ */
+export function backupIntervalMs(alarm: Alarm, clock: Clock): number {
+  const d = trustedDistanceM(alarm, clock);
+  if (d == null) return TRACKING.backupIntervalUnknownMs;
+  const approachEdge = outerTriggerRadiusM(alarm) + trackingMarginsM(alarm, alarm.runtime.lastSpeedMps).approachM;
+  const secondsAway = Math.max(0, d - approachEdge) / TRAVEL_MODES[alarm.settings.travelMode].maxSpeedMps;
+  const target = (secondsAway * 1000) / 2;
+  const steps = TRACKING.backupIntervalStepsMs;
+  return steps.reduce((best, step) => (step <= target ? step : best), steps[0]!);
+}
+
+export function planTracking(alarms: Alarm[], clock: Clock, currentTier: TrackingTier, env: LocationEnvironment = ONLINE): TrackingPlan {
   let tier: TrackingTier = 'off';
   let fastest: TravelMode = 'walk';
+  let backupInterval = Infinity;
   const destinations: string[] = [];
   for (const alarm of alarms) {
-    const t = tierForAlarm(alarm, clock, currentTier);
+    const t = tierForAlarm(alarm, clock, currentTier, env);
     if (t === 'off') continue;
     destinations.push(alarm.place.name);
     if (TIER_RANK[t] > TIER_RANK[tier]) tier = t;
+    if (t === 'backup') backupInterval = Math.min(backupInterval, backupIntervalMs(alarm, clock));
     if (TRAVEL_MODES[alarm.settings.travelMode].typicalSpeedMps > TRAVEL_MODES[fastest].typicalSpeedMps) {
       fastest = alarm.settings.travelMode;
     }
   }
   const activity = TRAVEL_MODES[fastest].activity;
-  if (tier === 'final') return { tier, accuracy: 'high', distanceIntervalM: 25, timeIntervalMs: 5_000, activity, destinations };
-  if (tier === 'approach') return { tier, accuracy: 'balanced', distanceIntervalM: 150, timeIntervalMs: 30_000, activity, destinations };
-  return { tier, accuracy: 'balanced', distanceIntervalM: 0, timeIntervalMs: 0, activity, destinations };
+  switch (tier) {
+    case 'final':
+      return { tier, accuracy: 'high', distanceIntervalM: 25, timeIntervalMs: 5_000, activity, destinations };
+    case 'approach':
+      // Balanced accuracy comes from Wi-Fi/cell positioning; without it, only GPS works.
+      return { tier, accuracy: env.coarseAvailable ? 'balanced' : 'high', distanceIntervalM: 150, timeIntervalMs: 30_000, activity, destinations };
+    case 'backup':
+      return { tier, accuracy: 'high', distanceIntervalM: 0, timeIntervalMs: backupInterval, activity, destinations };
+    case 'off':
+      return { tier, accuracy: 'balanced', distanceIntervalM: 0, timeIntervalMs: 0, activity, destinations };
+  }
 }
 
 /** Stable key for diffing: only restart location updates when this changes. */

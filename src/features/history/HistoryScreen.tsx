@@ -1,14 +1,12 @@
 import { router } from 'expo-router';
-import { Alert, SectionList, StyleSheet, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Alert } from 'react-native';
 import { TRAVEL_MODES } from '../../domain/alarm/travelModes';
 import type { HistoryEntry } from '../../domain/alarm/types';
 import { formatDistance, formatDuration } from '../../domain/geo/format';
 import { distanceM } from '../../domain/geo/geo';
 import { useHistory, usePreferences, useSavedPlaces } from '../../state/hooks';
 import { historyActions, placesActions } from '../../state/stores';
-import { Button, EmptyState, ListRow, Text } from '../../ui/components';
-import { spacing, useTheme } from '../../ui/theme';
+import { Button, EmptyState, ListGroup, ListItem, Screen, Section } from '../../ui/components';
 
 function groupByDay(entries: HistoryEntry[]) {
   const groups = new Map<string, HistoryEntry[]>();
@@ -23,7 +21,6 @@ export function HistoryScreen() {
   const entries = useHistory();
   const saved = useSavedPlaces();
   const { units } = usePreferences();
-  const { colors } = useTheme();
 
   const open = (e: HistoryEntry) => {
     const existing = saved.find((p) => distanceM(p.coordinate, e.place.coordinate) < 25);
@@ -45,62 +42,42 @@ export function HistoryScreen() {
     ]);
   };
 
+  const confirmClear = () =>
+    Alert.alert('Clear history?', 'This removes all past alarms from this device.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Clear', style: 'destructive', onPress: historyActions.clear },
+    ]);
+
   return (
-    <SafeAreaView edges={['top']} style={[styles.flex, { backgroundColor: colors.background }]}>
-      <SectionList
-        contentContainerStyle={styles.content}
-        sections={groupByDay(entries)}
-        keyExtractor={(e) => e.id}
-        ListHeaderComponent={
-          <View style={styles.header}>
-            <Text variant="title" accessibilityRole="header">
-              History
-            </Text>
-            {entries.length > 0 && (
-              <Button
-                label="Clear"
-                variant="ghost"
-                onPress={() =>
-                  Alert.alert('Clear history?', 'This removes all past alarms from this device.', [
-                    { text: 'Cancel', style: 'cancel' },
-                    { text: 'Clear', style: 'destructive', onPress: historyActions.clear },
-                  ])
-                }
-              />
-            )}
-          </View>
-        }
-        ListEmptyComponent={<EmptyState icon="time-outline" title="No past alarms" body="Completed and cancelled alarms appear here. Only the destination is kept — never your route." />}
-        renderSectionHeader={({ section }) => (
-          <Text variant="label" color="textMuted" style={styles.section}>
-            {section.title}
-          </Text>
-        )}
-        renderItem={({ item: e }) => (
-          <ListRow
-            icon={e.outcome === 'arrived' ? 'checkmark-circle' : 'close-circle'}
-            iconColor={e.outcome === 'arrived' ? 'success' : 'textMuted'}
-            title={e.place.name}
-            subtitle={[
-              e.outcome === 'arrived' ? 'Arrived' : 'Cancelled',
-              new Date(e.endedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-              formatDuration((e.endedAt - e.startedAt) / 1000),
-              `${formatDistance(e.radiusM, units)} · ${TRAVEL_MODES[e.travelMode].label}`,
-              e.recurring ? 'repeating' : null,
-            ]
-              .filter(Boolean)
-              .join(' · ')}
-            onPress={() => open(e)}
-          />
-        )}
-      />
-    </SafeAreaView>
+    <Screen title="History" headerRight={entries.length > 0 ? <Button label="Clear" variant="ghost" size="sm" onPress={confirmClear} /> : undefined}>
+      {entries.length === 0 ? (
+        <EmptyState icon="time-outline" title="No past alarms" body="Finished and cancelled alarms appear here. Only the destination is kept, never your route." />
+      ) : (
+        groupByDay(entries).map((day) => (
+          <Section key={day.title} title={day.title}>
+            <ListGroup>
+              {day.data.map((e) => (
+                <ListItem
+                  key={e.id}
+                  icon={e.outcome === 'arrived' ? 'checkmark-circle-outline' : 'close-circle-outline'}
+                  iconColor={e.outcome === 'arrived' ? 'success' : 'textFaint'}
+                  title={e.place.name}
+                  subtitle={[
+                    e.outcome === 'arrived' ? 'Arrived' : 'Cancelled',
+                    formatDuration((e.endedAt - e.startedAt) / 1000),
+                    `${formatDistance(e.radiusM, units)} · ${TRAVEL_MODES[e.travelMode].label}`,
+                    e.recurring ? 'Repeats' : null,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                  value={new Date(e.endedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                  onPress={() => open(e)}
+                />
+              ))}
+            </ListGroup>
+          </Section>
+        ))
+      )}
+    </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  flex: { flex: 1 },
-  content: { padding: spacing.lg, paddingBottom: spacing.xxl },
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.md },
-  section: { marginTop: spacing.lg, marginBottom: spacing.xs },
-});

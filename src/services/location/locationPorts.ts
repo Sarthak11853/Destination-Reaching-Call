@@ -1,9 +1,11 @@
 import * as Location from 'expo-location';
+import { Location as LocationNext, LocationProfile } from 'expo-location/next';
+import type { LocationFix } from '../../domain/geo/types';
 import type { PlannedRegion } from '../../domain/monitoring/regionPlanner';
 import type { TrackingPlan } from '../../domain/monitoring/trackingPolicy';
 import type { GeofencePort, TrackingPort } from '../../engine/ports';
 import { GEOFENCE_TASK, LOCATION_TASK } from '../../background/taskNames';
-import { toFix } from './toFix';
+import { positionToFix, toFix } from './toFix';
 
 /** Native geofencing (Android GeofencingClient, iOS CLLocationManager regions). */
 export const expoGeofences: GeofencePort = {
@@ -33,13 +35,23 @@ const ACTIVITY: Record<TrackingPlan['activity'], Location.ActivityType> = {
   otherNavigation: Location.ActivityType.OtherNavigation,
 };
 
-/** Background location updates, used only near a destination (see trackingPolicy). */
+const SERVICE_TEXT: Record<Exclude<TrackingPlan['tier'], 'off'>, { title: string; body: (places: string) => string }> = {
+  backup: {
+    title: 'Watching your journey offline',
+    body: (places) => `No internet, so NearYet checks GPS every few minutes for ${places}. Your location stays on this phone.`,
+  },
+  approach: { title: 'Watching your approach', body: (places) => `Arrival alarm for ${places}. Your location stays on this phone.` },
+  final: { title: 'Almost there', body: (places) => `Arrival alarm for ${places}. Your location stays on this phone.` },
+};
+
+/** Background location updates, used only when needed (see trackingPolicy). */
 export const expoTracking: TrackingPort = {
   async apply(plan) {
     if (plan.tier === 'off') {
       if (await Location.hasStartedLocationUpdatesAsync(LOCATION_TASK)) await Location.stopLocationUpdatesAsync(LOCATION_TASK);
       return 'stopped';
     }
+    const text = SERVICE_TEXT[plan.tier];
     try {
       await Location.startLocationUpdatesAsync(LOCATION_TASK, {
         accuracy: plan.accuracy === 'high' ? Location.Accuracy.High : Location.Accuracy.Balanced,
@@ -51,9 +63,9 @@ export const expoTracking: TrackingPort = {
         // Honest: iOS shows the blue location pill while we track.
         showsBackgroundLocationIndicator: true,
         foregroundService: {
-          notificationTitle: 'Watching your approach',
-          notificationBody: `Arrival alarm for ${plan.destinations.join(', ')}. Your location stays on this phone.`,
-          notificationColor: '#3D7BFF',
+          notificationTitle: text.title,
+          notificationBody: text.body(plan.destinations.join(', ')),
+          notificationColor: '#5B5BD6',
           killServiceOnDestroy: false,
         },
       });
@@ -71,10 +83,20 @@ export const expoTracking: TrackingPort = {
   },
 };
 
-/** One-shot position for the UI. Prefers a recent cached fix to avoid spinning up GPS. */
-export async function getCurrentFix(): Promise<ReturnType<typeof toFix> | null> {
-  const cached = await Location.getLastKnownPositionAsync({ maxAge: 60_000, requiredAccuracy: 200 }).catch(() => null);
-  if (cached) return toFix(cached);
-  const fresh = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }).catch(() => null);
-  return fresh ? toFix(fresh) : null;
+/**
+ * One position for the UI, bounded in time. Returns a cached fix younger than
+ * `maxCachedAgeS` straight away; otherwise asks for a GPS-capable fix (Wi-Fi/cell
+ * positioning needs internet on Android) and gives up after `timeoutS`, returning the
+ * last known position instead. The OS cancels the request itself, so a timeout never
+ * leaves GPS running. Check `timestamp` when freshness matters.
+ */
+export async function getCurrentFix({ timeoutS = 8, maxCachedAgeS = 60 }: { timeoutS?: number; maxCachedAgeS?: number } = {}): Promise<LocationFix | null> {
+  try {
+    const position = await LocationNext.getPosition({ timeout: timeoutS, maxCachedAge: maxCachedAgeS, profile: LocationProfile.OTHER_NAVIGATION });
+    return position ? positionToFix(position) : null;
+  } catch (e) {
+    // No permission, or location services off (iOS).
+    console.warn('[location] no current position', e);
+    return null;
+  }
 }

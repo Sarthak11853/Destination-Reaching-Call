@@ -9,7 +9,7 @@ import { ringId, type RingKind } from '../domain/monitoring/rings';
 import { engine } from '../engine';
 import { useMonitoringHealth } from '../features/shared/useMonitoringHealth';
 import { useActiveAlarms } from '../state/hooks';
-import { Banner, Button, Chips, EmptyState, Screen, Section, Text } from '../ui/components';
+import { Button, Chips, EmptyState, Notice, Screen, Section, Text } from '../ui/components';
 import { spacing } from '../ui/theme';
 
 /**
@@ -85,7 +85,7 @@ export function SimulatorScreen() {
 
   return (
     <Screen edges={['bottom']}>
-      <Banner tone="warning" title="Development tool" body="Not included in release builds. Real notifications will fire." />
+      <Notice tone="warning" title="Development tool" body="Not included in release builds. Real notifications will fire." />
       {alarms.length > 1 && (
         <Section title="Alarm">
           <Chips options={alarms.map((a) => ({ value: a.id, label: a.place.name }))} selected={alarm.id} onChange={setAlarmId} />

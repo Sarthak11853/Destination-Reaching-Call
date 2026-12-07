@@ -6,7 +6,7 @@ import { TRAVEL_MODES } from '../../domain/alarm/travelModes';
 import { formatDistance } from '../../domain/geo/format';
 import { usePreferences, useSavedPlaces } from '../../state/hooks';
 import { placesActions, type SavedPlace } from '../../state/stores';
-import { Button, Card, EmptyState, Icon, PromptModal, Screen, Text } from '../../ui/components';
+import { Button, EmptyState, IconButton, ListGroup, ListItem, PromptModal, Screen } from '../../ui/components';
 import { spacing } from '../../ui/theme';
 import { TRAVEL_MODE_ICONS } from '../shared/presentation';
 import { startAlarm } from '../shared/startAlarm';
@@ -49,36 +49,37 @@ export function PlacesScreen() {
   };
 
   return (
-    <Screen>
-      <Text variant="title" accessibilityRole="header">
-        Saved places
-      </Text>
+    <Screen title="Places" subtitle={places.length ? 'Tap Start for a one-tap alarm with the saved settings.' : undefined}>
       {places.length === 0 ? (
         <EmptyState
           icon="star-outline"
           title="No saved places yet"
-          body='Turn on "Save to places" when creating an alarm. Saved places start an alarm with one tap.'
-          action={{ label: 'Create an alarm', onPress: () => router.push('/create') }}
+          body="Turn on “Save to places” when you set an alarm, and it will start with one tap next time."
+          action={{ label: 'Set an alarm', onPress: () => router.push('/create') }}
         />
       ) : (
-        places.map((p) => (
-          <Card key={p.id} onPress={() => router.push({ pathname: '/create', params: { placeId: p.id } })} onLongPress={() => more(p)} accessibilityLabel={p.name}>
-            <View style={styles.row}>
-              <Icon name={TRAVEL_MODE_ICONS[p.travelMode ?? prefs.defaultTravelMode]} color="primary" />
-              <View style={styles.text}>
-                <Text variant="heading" numberOfLines={1}>
-                  {p.name}
-                </Text>
-                <Text variant="caption" color="textMuted" numberOfLines={1}>
-                  {formatDistance(p.radiusM ?? prefs.defaultRadiusM, prefs.units)} · {TRAVEL_MODES[p.travelMode ?? prefs.defaultTravelMode].label}
-                  {p.address ? ` · ${p.address}` : ''}
-                </Text>
-              </View>
-              <Button label="Start" icon="flash" loading={starting === p.id} onPress={() => void start(p)} accessibilityHint={`Starts an alarm for ${p.name}`} />
-              <Button label="•••" variant="ghost" onPress={() => more(p)} accessibilityHint="More options" />
-            </View>
-          </Card>
-        ))
+        <ListGroup>
+          {places.map((p) => {
+            const mode = p.travelMode ?? prefs.defaultTravelMode;
+            return (
+              <ListItem
+                key={p.id}
+                icon={TRAVEL_MODE_ICONS[mode]}
+                title={p.name}
+                subtitle={[formatDistance(p.radiusM ?? prefs.defaultRadiusM, prefs.units), TRAVEL_MODES[mode].label, p.address].filter(Boolean).join(' · ')}
+                onPress={() => router.push({ pathname: '/create', params: { placeId: p.id } })}
+                onLongPress={() => more(p)}
+                accessibilityLabel={`${p.name}. Opens the alarm settings for this place.`}
+                right={
+                  <View style={styles.actions}>
+                    <Button label="Start" size="sm" loading={starting === p.id} onPress={() => void start(p)} accessibilityHint={`Starts an alarm for ${p.name}`} />
+                    <IconButton icon="ellipsis-horizontal" label={`More options for ${p.name}`} background={null} color="textMuted" size={36} onPress={() => more(p)} />
+                  </View>
+                }
+              />
+            );
+          })}
+        </ListGroup>
       )}
       <PromptModal
         visible={renaming != null}
@@ -95,6 +96,5 @@ export function PlacesScreen() {
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  text: { flex: 1, gap: 2 },
+  actions: { flexDirection: 'row', alignItems: 'center', gap: spacing.xxs },
 });

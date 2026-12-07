@@ -11,6 +11,9 @@ import { checkReadiness, worstStatus } from '../../services/readiness';
 import { alarmsPersistence, placesActions, preferencesPersistence } from '../../state/stores';
 import { haptics } from '../../ui/haptics';
 
+/** Older positions can't say whether the user is already inside the radius. */
+const FRESH_FIX_MS = 5 * 60_000;
+
 const confirm = (title: string, message: string, ok: string) =>
   new Promise<boolean>((resolve) =>
     Alert.alert(title, message, [
@@ -42,7 +45,10 @@ export async function startAlarm(
     return false;
   }
 
-  const fix = opts.currentFix ?? (await getCurrentFix().catch(() => null));
+  // Bounded wait: with no signal the alarm still starts, and the OS geofence's initial
+  // check covers the "already inside" case.
+  const candidate = opts.currentFix ?? (await getCurrentFix({ timeoutS: 6 }));
+  const fix = candidate && Date.now() - candidate.timestamp <= FRESH_FIX_MS ? candidate : null;
   if (fix) {
     const d = distanceM(fix, draft.place.coordinate);
     if (d <= draft.settings.radiusM) {

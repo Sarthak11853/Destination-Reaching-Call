@@ -1,37 +1,35 @@
-import { Pressable, StyleSheet } from 'react-native';
-import { haptics } from '../haptics';
+import { StyleSheet } from 'react-native';
 import { type ColorName, radii, useTheme } from '../theme';
 import { Icon, type IconName } from './Icon';
+import { Tappable } from './Pressable';
 
 export function IconButton({
   icon,
   label,
   onPress,
   color = 'text',
-  background = 'surfaceAlt',
+  background = 'surface',
   size = 40,
 }: {
   icon: IconName;
   label: string;
   onPress: () => void;
   color?: ColorName;
-  background?: ColorName;
+  /** null = no background (a bare glyph with a generous touch target). */
+  background?: ColorName | null;
   size?: number;
 }) {
   const { colors } = useTheme();
   return (
-    <Pressable
+    <Tappable
       accessibilityRole="button"
       accessibilityLabel={label}
       hitSlop={8}
-      onPress={() => {
-        haptics.tap();
-        onPress();
-      }}
-      style={({ pressed }) => [styles.base, { width: size, height: size, backgroundColor: colors[background], opacity: pressed ? 0.7 : 1 }]}
+      onPress={onPress}
+      style={[styles.base, { width: size, height: size, backgroundColor: background ? colors[background] : 'transparent' }]}
     >
-      <Icon name={icon} size={size * 0.5} color={color} />
-    </Pressable>
+      <Icon name={icon} size={Math.round(size * 0.48)} color={color} />
+    </Tappable>
   );
 }
 

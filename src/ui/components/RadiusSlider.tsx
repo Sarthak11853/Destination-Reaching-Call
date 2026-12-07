@@ -4,7 +4,7 @@ import { RADIUS_LIMITS_M } from '../../config/constants';
 import { roundRadius } from '../../domain/alarm/smartRadius';
 import { formatDistance, type UnitSystem } from '../../domain/geo/format';
 import { haptics } from '../haptics';
-import { spacing, useTheme } from '../theme';
+import { useTheme } from '../theme';
 import { Text } from './Text';
 
 /**
@@ -18,7 +18,7 @@ const toMeters = (t: number) => roundRadius(RADIUS_LIMITS_M.min * RATIO ** t);
 export function RadiusSlider({ value, onChange, units }: { value: number; onChange: (m: number) => void; units: UnitSystem }) {
   const { colors } = useTheme();
   return (
-    <View style={styles.wrap}>
+    <View>
       <Slider
         accessibilityLabel="Alarm radius"
         accessibilityValue={{ text: formatDistance(value, units) }}
@@ -30,15 +30,15 @@ export function RadiusSlider({ value, onChange, units }: { value: number; onChan
           if (m !== value) onChange(m);
         }}
         onSlidingComplete={() => haptics.tap()}
-        minimumTrackTintColor={colors.primary}
-        maximumTrackTintColor={colors.border}
-        thumbTintColor={colors.primary}
+        minimumTrackTintColor={colors.accent}
+        maximumTrackTintColor={colors.surfaceAlt}
+        thumbTintColor={colors.accent}
       />
       <View style={styles.scale}>
-        <Text variant="caption" color="textMuted">
+        <Text variant="caption" color="textFaint">
           {formatDistance(RADIUS_LIMITS_M.min, units)}
         </Text>
-        <Text variant="caption" color="textMuted">
+        <Text variant="caption" color="textFaint">
           {formatDistance(RADIUS_LIMITS_M.max, units)}
         </Text>
       </View>
@@ -47,6 +47,5 @@ export function RadiusSlider({ value, onChange, units }: { value: number; onChan
 }
 
 const styles = StyleSheet.create({
-  wrap: { gap: spacing.xs },
-  scale: { flexDirection: 'row', justifyContent: 'space-between' },
+  scale: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 4 },
 });

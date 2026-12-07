@@ -1,7 +1,7 @@
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { haptics } from '../haptics';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { radii, spacing, useTheme } from '../theme';
 import { Icon, type IconName } from './Icon';
+import { Tappable } from './Pressable';
 import { Text } from './Text';
 
 export interface ChipOption<T extends string | number> {
@@ -10,18 +10,21 @@ export interface ChipOption<T extends string | number> {
   icon?: IconName;
 }
 
-/** Single-select (or multi-select with `multiple`) chip row; accessible as radio/checkbox items. */
+/** Pill choices: single-select, or multi-select when `selected` is an array. */
 export function Chips<T extends string | number>({
   options,
   selected,
   onChange,
   scrollable,
+  inset,
   accessibilityLabel,
 }: {
   options: ChipOption<T>[];
   selected: T | T[];
   onChange: (value: T) => void;
   scrollable?: boolean;
+  /** Inside a ListGroup (already on a surface): unselected chips use the page colour. */
+  inset?: boolean;
   accessibilityLabel?: string;
 }) {
   const { colors } = useTheme();
@@ -29,26 +32,23 @@ export function Chips<T extends string | number>({
   const chips = options.map((o) => {
     const active = isMulti ? selected.includes(o.value) : selected === o.value;
     return (
-      <Pressable
+      <Tappable
         key={String(o.value)}
         accessibilityRole={isMulti ? 'checkbox' : 'radio'}
         accessibilityState={isMulti ? { checked: active } : { selected: active }}
         accessibilityLabel={o.label}
-        onPress={() => {
-          haptics.tap();
-          onChange(o.value);
-        }}
-        style={[styles.chip, { backgroundColor: active ? colors.primary : colors.surfaceAlt }]}
+        onPress={() => onChange(o.value)}
+        style={[styles.chip, { backgroundColor: active ? colors.primary : inset ? colors.background : colors.surface }]}
       >
-        {o.icon && <Icon name={o.icon} size={16} color={active ? 'onPrimary' : 'text'} />}
-        <Text variant="label" color={active ? 'onPrimary' : 'text'}>
+        {o.icon && <Icon name={o.icon} size={16} color={active ? 'onPrimary' : 'textMuted'} />}
+        <Text variant="callout" color={active ? 'onPrimary' : 'text'}>
           {o.label}
         </Text>
-      </Pressable>
+      </Tappable>
     );
   });
   return scrollable ? (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row} accessibilityLabel={accessibilityLabel}>
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row} accessibilityLabel={accessibilityLabel} style={styles.bleed}>
       {chips}
     </ScrollView>
   ) : (
@@ -61,5 +61,6 @@ export function Chips<T extends string | number>({
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: spacing.sm },
   wrap: { flexWrap: 'wrap' },
-  chip: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, paddingHorizontal: spacing.md, minHeight: 36, borderRadius: radii.pill },
+  bleed: { flexGrow: 0 },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs + 2, paddingHorizontal: spacing.md + 2, minHeight: 38, borderRadius: radii.pill },
 });

@@ -16,22 +16,22 @@ interface Step {
 
 const STEPS: Step[] = [
   {
-    icon: 'navigate-circle',
+    icon: 'navigate-outline',
     title: 'Never miss your stop',
-    body: 'Choose where you\'re going and how close you want to be. NearYet rings when you get there — on a train, bus, metro or taxi — even with your screen locked.',
+    body: 'Pick where you’re going and how close you want to be. NearYet rings as you get near, on a train, bus or in a taxi, even with the screen locked. No internet needed on the way.',
     primary: 'Get started',
   },
   {
-    icon: 'notifications',
+    icon: 'notifications-outline',
     title: 'Allow notifications',
     body: 'The alarm rings through a notification when NearYet is in the background. Without this, it can only ring while the app is open.',
     primary: 'Allow notifications',
     run: requestNotificationAccess,
   },
   {
-    icon: 'location',
-    title: 'Allow location — "All the time"',
-    body: 'Your phone needs to notice your arrival while it\'s in your pocket, so choose "Allow all the time" / "Always" on the next screen. NearYet only checks location while an alarm is active, uses low-power geofencing until you\'re close, and never uploads your location.',
+    icon: 'location-outline',
+    title: 'Allow location all the time',
+    body: 'To notice your arrival while the phone is in your pocket, choose “Allow all the time” or “Always” on the next screen. NearYet checks location only while an alarm is active, stays low-power until you’re close, and never uploads it.',
     primary: 'Allow location',
     run: requestLocationAccess,
   },
@@ -63,19 +63,19 @@ export function OnboardingScreen() {
   return (
     <Screen scroll={false} edges={['top', 'bottom']}>
       <View style={styles.body}>
-        <View style={[styles.icon, { backgroundColor: colors.primaryMuted }]}>
-          <Icon name={step.icon} size={48} color="primary" />
+        <View style={[styles.icon, { backgroundColor: colors.accentMuted }]}>
+          <Icon name={step.icon} size={34} color="accent" />
         </View>
-        <Text variant="title" align="center" accessibilityRole="header">
+        <Text variant="largeTitle" align="center" accessibilityRole="header">
           {step.title}
         </Text>
-        <Text color="textMuted" align="center">
+        <Text variant="body" color="textMuted" align="center">
           {step.body}
         </Text>
       </View>
       <View style={styles.dots} accessibilityLabel={`Step ${index + 1} of ${STEPS.length}`}>
         {STEPS.map((_, i) => (
-          <View key={i} style={[styles.dot, { backgroundColor: i === index ? colors.primary : colors.border }]} />
+          <View key={i} style={[styles.dot, { backgroundColor: i === index ? colors.text : colors.surfaceAlt, width: i === index ? 20 : 6 }]} />
         ))}
       </View>
       <View style={styles.actions}>
@@ -87,9 +87,9 @@ export function OnboardingScreen() {
 }
 
 const styles = StyleSheet.create({
-  body: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.lg, paddingHorizontal: spacing.md },
-  icon: { width: 96, height: 96, borderRadius: radii.pill, alignItems: 'center', justifyContent: 'center' },
-  dots: { flexDirection: 'row', justifyContent: 'center', gap: spacing.sm, marginBottom: spacing.lg },
-  dot: { width: 8, height: 8, borderRadius: radii.pill },
+  body: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.lg, paddingHorizontal: spacing.sm },
+  icon: { width: 72, height: 72, borderRadius: radii.pill, alignItems: 'center', justifyContent: 'center' },
+  dots: { flexDirection: 'row', justifyContent: 'center', gap: spacing.xs + 2, marginBottom: spacing.lg },
+  dot: { height: 6, borderRadius: radii.pill },
   actions: { gap: spacing.sm },
 });

@@ -10,7 +10,7 @@ trade feature breadth for fewer moving parts.
 | --- | --- |
 | Must ring with the screen locked, app backgrounded or killed | Monitoring is owned by the **OS**, not by a JS loop. |
 | Minimal battery | No GPS while far away. GPS only near the destination, and only as precise as needed. |
-| Works offline once configured | Geofences, alarm logic, sounds and storage are all on-device. Network is only used for map tiles and place search. |
+| Works offline once configured | Geofences, GPS, alarm logic, sounds and storage are all on-device. Offline, a GPS backup tier replaces network-assisted geofencing (§2 *Offline*), search falls back to saved and recent places, and the map around each active alarm is kept offline (§8). |
 | No account, no server | All data is local (AsyncStorage), no analytics, no location upload. |
 | Honest about OS limits | A readiness check and in-app copy say exactly what can and cannot be guaranteed. |
 
@@ -39,6 +39,27 @@ trade feature breadth for fewer moving parts.
   updates switch to *High* accuracy GPS with a small distance filter.
 * Leaving the approach ring by a hysteresis margin stops location updates
   immediately; the geofence will wake us again.
+
+### Offline: the backup tier
+
+Two things the online design relies on need the internet on Android: *Balanced*
+accuracy (Wi-Fi/cell positions are resolved by a network service) and, in practice,
+timely geofence detection. GPS itself needs no internet. So the tracking policy
+(`src/domain/monitoring/trackingPolicy.ts`) takes a `LocationEnvironment` from the
+`ConnectivityPort` (`src/services/network/connectivity.ts`, expo-network):
+
+| Tier | Online | Offline (Android) |
+| --- | --- | --- |
+| Far away | geofences only, no location updates | **backup**: *High* (GPS) every 30 s – 5 min; the interval is about half the time to reach the approach ring at the mode's top speed (60 s if the distance is unknown) |
+| Approach | *Balanced*, 150 m filter | *High*, 150 m filter |
+| Final | *High*, 25 m filter | same |
+
+iOS keeps the online behaviour: Core Location positions without a data connection.
+The engine re-plans whenever connectivity changes while the app runs
+(`onConnectivityChange` → `engine.tick`), and on every geofence or location event.
+The signal-loss watchdog scales with the interval (≥ 3 missed updates, at least 6 min).
+One-off position reads (`getCurrentFix`) use `expo-location/next` `getPosition` with a
+timeout and a maximum cached age, so they never hang waiting for network positioning.
 
 Why not geofences alone? Geofence callbacks can be delayed by 1–3 minutes and are
 measured with coarse signals. A train at 100 km/h covers 3–5 km in that time, so a
@@ -177,8 +198,18 @@ if it touches the OS → store field → UI. Each layer depends only on the laye
 ## 8. Mapping and search providers
 
 * **Map**: MapLibre Native (open source) with the free, keyless
-  [OpenFreeMap](https://openfreemap.org) vector style. OpenStreetMap attribution is
-  shown on every map. The style URL lives in `src/config/providers.ts`.
+  [OpenFreeMap](https://openfreemap.org) vector styles (Positron light, dark).
+  OpenStreetMap attribution is shown on every map. Style URLs live in
+  `src/config/providers.ts`. Styles are tried in order — preferred, light, then a
+  blank canvas built in code — so the rings, pin and your position always draw.
+* **Offline maps**: `src/services/maps/offlineAreas.ts` keeps one MapLibre offline
+  pack per active alarm and style: the outer ring × 1.5 (1.5–30 km half-width),
+  zoom 8–14, capped at 250 tiles (`src/domain/geo/tiles.ts`). Packs are downloaded
+  while the app is open and online, and deleted when the alarm ends; *Delete all
+  data* resets the offline database.
+* **Offline search**: saved places, active alarms and history are searched on the
+  device (`src/domain/places/localSearch.ts`, accent- and case-insensitive), shown
+  first, and used alone when there is no connection.
 * **Search**: [Photon](https://photon.komoot.io) (OSM data, built for search-as-you-type).
   Requests are debounced (≥ 3 characters, 450 ms), cancelled when superseded, cached
   in memory, and identify the app with a generic User-Agent. Nominatim is *not* used for

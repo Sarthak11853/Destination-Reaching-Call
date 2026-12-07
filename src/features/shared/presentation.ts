@@ -1,30 +1,47 @@
 import type { Alarm, TravelMode } from '../../domain/alarm/types';
+import type { MonitoringHealth } from '../../engine';
 import type { IconName } from '../../ui/components';
 import type { ColorName } from '../../ui/theme';
 
 export const TRAVEL_MODE_ICONS: Record<TravelMode, IconName> = {
-  walk: 'walk',
-  bicycle: 'bicycle',
-  car: 'car',
-  bus: 'bus',
-  metro: 'subway',
-  train: 'train',
+  walk: 'walk-outline',
+  bicycle: 'bicycle-outline',
+  car: 'car-outline',
+  bus: 'bus-outline',
+  metro: 'subway-outline',
+  train: 'train-outline',
 };
 
-export function alarmStatus(alarm: Alarm): { label: string; tone: ColorName; icon: IconName } {
+export function alarmStatus(alarm: Alarm): { label: string; tone: ColorName } {
   const r = alarm.runtime;
   switch (r.status) {
     case 'ringing':
-      return { label: 'Ringing', tone: 'danger', icon: 'alarm' };
+      return { label: 'Ringing', tone: 'danger' };
     case 'snoozed':
-      return { label: 'Snoozed', tone: 'warning', icon: 'moon' };
+      return { label: 'Snoozed', tone: 'warning' };
     case 'paused':
-      return { label: 'Paused', tone: 'textMuted', icon: 'pause' };
+      return { label: 'Paused', tone: 'textFaint' };
     case 'armed':
-      if (r.awaitingExit) return { label: 'Rings next trip', tone: 'textMuted', icon: 'repeat' };
-      if (r.closerRadiusM) return { label: 'Snoozed until closer', tone: 'warning', icon: 'navigate' };
-      return { label: 'Armed', tone: 'success', icon: 'radio-button-on' };
+      if (r.awaitingExit) return { label: 'Rings on your next trip', tone: 'textFaint' };
+      if (r.closerRadiusM) return { label: 'Snoozed until closer', tone: 'warning' };
+      return { label: 'Armed', tone: 'success' };
     default:
-      return { label: 'Finished', tone: 'textMuted', icon: 'checkmark' };
+      return { label: 'Finished', tone: 'textFaint' };
+  }
+}
+
+/** One honest line about what monitoring is doing right now. */
+export function monitoringLine(health: MonitoringHealth): { label: string; tone: ColorName } | null {
+  switch (health) {
+    case 'geofences':
+      return { label: 'Low-power monitoring · GPS off until you’re close', tone: 'success' };
+    case 'backup':
+      return { label: 'Offline · checking GPS every few minutes', tone: 'warning' };
+    case 'tracking':
+      return { label: 'Close by · watching your approach', tone: 'accent' };
+    case 'blocked':
+      return { label: 'Background tracking blocked · relying on geofence', tone: 'warning' };
+    case 'idle':
+      return null;
   }
 }

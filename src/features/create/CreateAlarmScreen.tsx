@@ -1,16 +1,16 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, TextInput, View } from 'react-native';
+import { SOUNDS } from '../../config/alertCatalog';
 import { recommendRadius } from '../../domain/alarm/smartRadius';
 import { TRAVEL_MODE_ORDER, TRAVEL_MODES } from '../../domain/alarm/travelModes';
-import { formatDistance } from '../../domain/geo/format';
-import { distanceM, isValidLatLng } from '../../domain/geo/geo';
 import type { TravelMode } from '../../domain/alarm/types';
+import { formatDistance, formatDuration } from '../../domain/geo/format';
+import { distanceM, isValidLatLng } from '../../domain/geo/geo';
 import { engine } from '../../engine';
-import { alarmsPersistence, placesActions, placesPersistence, type SavedPlace } from '../../state/stores';
 import { usePreferences } from '../../state/hooks';
-import { Banner, Button, Chips, IconButton, Screen, Section, SwitchRow, Text } from '../../ui/components';
-import { RadiusSlider } from '../../ui/components/RadiusSlider';
+import { alarmsPersistence, placesActions, placesPersistence, type SavedPlace } from '../../state/stores';
+import { Button, Chips, Icon, IconButton, ListGroup, ListItem, Notice, RadiusSlider, Screen, Section, StatusDot, SwitchItem, Tappable, Text } from '../../ui/components';
 import { haptics } from '../../ui/haptics';
 import { DestinationMap } from '../../ui/map/DestinationMap';
 import { radii, spacing, typography, useTheme } from '../../ui/theme';
@@ -53,6 +53,7 @@ export function CreateAlarmScreen() {
 
   const { place, settings } = state;
   const units = prefs.units;
+  const mode = TRAVEL_MODES[settings.travelMode];
   const distance = place && fix ? distanceM(fix, place.coordinate) : null;
   const smart = recommendRadius({ mode: settings.travelMode, warningMinutes: prefs.warningMinutes, accuracyM: fix?.accuracyM, observedSpeedMps: fix?.speedMps });
   const refit = () => setFitKey((k) => k + 1);
@@ -82,8 +83,8 @@ export function CreateAlarmScreen() {
       <Screen edges={[]}>
         <DestinationSearch
           near={fix}
-          onSelect={(s, saved) => {
-            dispatch({ type: 'place', place: { name: s.name, address: s.address, coordinate: s.coordinate }, savedPlaceId: saved?.id, radiusM: saved?.radiusM, travelMode: saved?.travelMode });
+          onSelect={(c) => {
+            dispatch({ type: 'place', place: { name: c.name, address: c.address || undefined, coordinate: c.coordinate }, savedPlaceId: c.savedPlaceId, radiusM: c.radiusM, travelMode: c.travelMode });
             refit();
           }}
           onPickOnMap={() => {
@@ -96,21 +97,17 @@ export function CreateAlarmScreen() {
     );
   }
 
+  const optionsSummary = [settings.earlyWarning.enabled ? 'Early warning' : null, settings.sleepMode ? 'Sleep mode' : null, SOUNDS[settings.sound].label, settings.recurrence ? 'Repeats' : null]
+    .filter(Boolean)
+    .join(' · ');
+
   return (
     <Screen
       edges={['bottom']}
-      footer={
-        <Button
-          label={editing ? 'Save changes' : 'Start alarm'}
-          icon={editing ? 'checkmark' : 'alarm'}
-          size="lg"
-          loading={busy}
-          disabled={!place.name.trim()}
-          onPress={() => void submit()}
-        />
-      }
+      footer={<Button label={editing ? 'Save changes' : 'Start alarm'} size="lg" loading={busy} disabled={!place.name.trim()} onPress={() => void submit()} />}
     >
       <Stack.Screen options={{ title: editing ? 'Edit alarm' : 'New alarm' }} />
+
       <View>
         <DestinationMap
           destination={place.coordinate}
@@ -119,38 +116,42 @@ export function CreateAlarmScreen() {
           mode={pickMode ? 'pick' : 'view'}
           onPick={(coordinate) => dispatch({ type: 'move', coordinate })}
           fitKey={fitKey}
-          height={260}
+          height={250}
         />
-        <View style={styles.mapActions}>
-          <Button
-            label={pickMode ? 'Done' : 'Adjust pin'}
-            icon={pickMode ? 'checkmark' : 'move'}
-            variant={pickMode ? 'primary' : 'secondary'}
-            onPress={() => {
-              setPickMode((p) => !p);
-              if (pickMode) refit();
-            }}
-          />
-        </View>
+        <Tappable
+          accessibilityRole="button"
+          accessibilityLabel={pickMode ? 'Done adjusting the pin' : 'Adjust the pin'}
+          onPress={() => {
+            setPickMode((p) => !p);
+            if (pickMode) refit();
+          }}
+          style={[styles.mapPill, { backgroundColor: pickMode ? colors.primary : colors.elevated }]}
+        >
+          <Icon name={pickMode ? 'checkmark' : 'move-outline'} size={16} color={pickMode ? 'onPrimary' : 'text'} />
+          <Text variant="callout" color={pickMode ? 'onPrimary' : 'text'}>
+            {pickMode ? 'Done' : 'Adjust pin'}
+          </Text>
+        </Tappable>
+        {pickMode && (
+          <Text variant="caption" color="textMuted" align="center" style={styles.pickHint}>
+            Drag the map to move the pin, or long-press a spot
+          </Text>
+        )}
       </View>
-      {pickMode && (
-        <Text variant="caption" color="textMuted">
-          Drag the map to place the pin, or long-press anywhere.
-        </Text>
-      )}
 
       <View style={styles.placeRow}>
         <View style={styles.flex}>
           <TextInput
             value={place.name}
             onChangeText={(name) => dispatch({ type: 'rename', name })}
-            style={[typography.heading, { color: colors.text }]}
+            style={[typography.title, styles.nameInput, { color: colors.text }]}
+            selectionColor={colors.accent}
             accessibilityLabel="Destination name"
-            placeholder="Destination name"
-            placeholderTextColor={colors.textMuted}
+            placeholder="Name this place"
+            placeholderTextColor={colors.textFaint}
           />
-          <Text variant="caption" color="textMuted" numberOfLines={2}>
-            {[place.address, distance != null ? `${formatDistance(distance, units)} from you (straight line)` : null].filter(Boolean).join(' · ')}
+          <Text variant="subhead" color="textMuted" numberOfLines={2}>
+            {[place.address, distance != null ? `${formatDistance(distance, units)} away` : null].filter(Boolean).join(' · ') || 'Straight-line distance appears once your location is known'}
           </Text>
         </View>
         {!editing && <IconButton icon="search" label="Change destination" onPress={() => dispatch({ type: 'place', place: null })} />}
@@ -161,69 +162,93 @@ export function CreateAlarmScreen() {
           scrollable
           options={TRAVEL_MODE_ORDER.map((m) => ({ value: m, label: TRAVEL_MODES[m].label, icon: TRAVEL_MODE_ICONS[m] }))}
           selected={settings.travelMode}
-          onChange={(mode) => dispatch({ type: 'mode', mode })}
+          onChange={(travelMode) => dispatch({ type: 'mode', mode: travelMode })}
         />
       </Section>
 
-      <Section
-        title="Ring when within"
-        action={
-          smart.radiusM !== settings.radiusM ? (
-            <Button
-              variant="ghost"
-              icon="sparkles-outline"
-              label={`Smart: ${formatDistance(smart.radiusM, units)}`}
-              accessibilityHint={`About ${prefs.warningMinutes} minutes of warning at ${TRAVEL_MODES[settings.travelMode].label.toLowerCase()} speed`}
-              onPress={() => {
-                dispatch({ type: 'radius', radiusM: smart.radiusM });
-                refit();
-              }}
-            />
-          ) : (
-            <Text variant="caption" color="success">
-              Smart radius
-            </Text>
-          )
-        }
-      >
-        <View style={[styles.radiusValue, { backgroundColor: colors.surface }]}>
-          <Text variant="title">{formatDistance(settings.radiusM, units)}</Text>
-          <Text variant="caption" color="textMuted">
-            ≈ {Math.max(1, Math.round(settings.radiusM / TRAVEL_MODES[settings.travelMode].typicalSpeedMps / 60))} min warning by {TRAVEL_MODES[settings.travelMode].label.toLowerCase()}
+      <Section title="Ring within">
+        <View style={[styles.radius, { backgroundColor: colors.surface }]}>
+          <Text variant="hero" align="center" accessibilityLiveRegion="polite">
+            {formatDistance(settings.radiusM, units)}
           </Text>
+          <Text variant="subhead" color="textMuted" align="center">
+            about {formatDuration(settings.radiusM / mode.typicalSpeedMps)} before arrival by {mode.label.toLowerCase()}
+          </Text>
+          <View style={styles.slider}>
+            <RadiusSlider value={settings.radiusM} onChange={(radiusM) => dispatch({ type: 'radius', radiusM })} units={units} />
+          </View>
+          <View style={styles.smart}>
+            {smart.radiusM !== settings.radiusM ? (
+              <Tappable
+                accessibilityRole="button"
+                accessibilityLabel={`Use smart radius, ${formatDistance(smart.radiusM, units)}`}
+                accessibilityHint={`About ${prefs.warningMinutes} minutes of warning at ${mode.label.toLowerCase()} speed`}
+                onPress={() => {
+                  dispatch({ type: 'radius', radiusM: smart.radiusM });
+                  refit();
+                }}
+                style={styles.smartLink}
+              >
+                <Icon name="sparkles-outline" size={15} color="accent" />
+                <Text variant="callout" color="accent">
+                  Smart radius · {formatDistance(smart.radiusM, units)}
+                </Text>
+              </Tappable>
+            ) : (
+              <StatusDot tone="accent" label="Smart radius for this trip" />
+            )}
+          </View>
         </View>
-        <RadiusSlider value={settings.radiusM} onChange={(radiusM) => dispatch({ type: 'radius', radiusM })} units={units} />
       </Section>
 
       {distance != null && distance <= settings.radiusM && (
-        <Banner tone="warning" title="You're already inside this radius" body="The alarm would ring immediately. Choose a smaller radius." />
+        <Notice tone="warning" title="You’re already inside this radius" body="The alarm would ring straight away. Choose a smaller radius." />
       )}
       {fix?.accuracyM != null && fix.accuracyM > settings.radiusM / 2 && (
-        <Banner
-          tone="info"
-          title="Location is approximate right now"
-          body={`Current accuracy is about ${formatDistance(fix.accuracyM, units)}. A larger radius is more reliable.`}
+        <Notice title="Your location is approximate right now" body={`Accuracy is about ${formatDistance(fix.accuracyM, units)}. A larger radius is more reliable.`} />
+      )}
+
+      <ListGroup>
+        {!editing && !state.savedPlaceId && (
+          <SwitchItem icon="star-outline" title="Save to places" subtitle="Start it with one tap next time" value={state.saveAsFavourite} onChange={(on) => dispatch({ type: 'favourite', on })} />
+        )}
+        <ListItem
+          icon="options-outline"
+          title="Alarm options"
+          subtitle={optionsSummary}
+          onPress={() => setShowOptions((s) => !s)}
+          right={<Icon name={showOptions ? 'chevron-up' : 'chevron-down'} size={16} color="textFaint" />}
         />
-      )}
-
-      {!editing && !state.savedPlaceId && (
-        <SwitchRow icon="star-outline" title="Save to places" subtitle="For one-tap quick alarms later." value={state.saveAsFavourite} onChange={(on) => dispatch({ type: 'favourite', on })} />
-      )}
-
-      <Button
-        label={showOptions ? 'Hide alarm options' : 'Alarm options'}
-        icon={showOptions ? 'chevron-up' : 'options-outline'}
-        variant="ghost"
-        onPress={() => setShowOptions((s) => !s)}
-      />
+      </ListGroup>
       {showOptions && <AlarmOptions state={state} dispatch={dispatch} units={units} />}
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  flex: { flex: 1 },
-  mapActions: { position: 'absolute', top: spacing.md, left: spacing.md },
-  placeRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  radiusValue: { borderRadius: radii.md, padding: spacing.md, alignItems: 'center' },
+  flex: { flex: 1, gap: spacing.xs },
+  mapPill: {
+    position: 'absolute',
+    top: spacing.md,
+    right: spacing.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs + 2,
+    paddingHorizontal: spacing.md + 2,
+    minHeight: 36,
+    borderRadius: radii.pill,
+    shadowColor: '#000',
+    shadowOpacity: 0.12,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 2,
+  },
+  pickHint: { marginTop: spacing.sm },
+  placeRow: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md },
+  nameInput: { padding: 0 },
+  radius: { borderRadius: radii.lg, paddingTop: spacing.xl, paddingBottom: spacing.lg, paddingHorizontal: spacing.lg, gap: spacing.xs },
+  slider: { marginTop: spacing.md },
+  smart: { alignItems: 'center', marginTop: spacing.sm, minHeight: 28, justifyContent: 'center' },
+  smartLink: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs + 2, paddingVertical: spacing.xs },
 });
+

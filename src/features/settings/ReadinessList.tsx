@@ -1,33 +1,33 @@
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import type { ReadinessItem } from '../../services/readiness';
-import { Button, Icon, LoadingState, Text } from '../../ui/components';
-import { radii, spacing, useTheme } from '../../ui/theme';
+import { Button, Icon, ListGroup, LoadingState, Text } from '../../ui/components';
+import { spacing } from '../../ui/theme';
 
-const ICON = { ok: 'checkmark-circle', warning: 'warning', blocking: 'close-circle' } as const;
+const ICON = { ok: 'checkmark-circle', warning: 'alert-circle', blocking: 'close-circle' } as const;
 const TONE = { ok: 'success', warning: 'warning', blocking: 'danger' } as const;
+const ORDER = { blocking: 0, warning: 1, ok: 2 };
 
 export function ReadinessList({ items, onChanged }: { items: ReadinessItem[] | null; onChanged: () => void }) {
-  const { colors } = useTheme();
   const [running, setRunning] = useState<string | null>(null);
-  if (!items) return <LoadingState label="Checking your phone's settings…" />;
+  if (!items) return <LoadingState label="Checking your phone’s settings…" />;
   // Most urgent first.
-  const order = { blocking: 0, warning: 1, ok: 2 };
-  const sorted = [...items].sort((a, b) => order[a.status] - order[b.status]);
+  const sorted = [...items].sort((a, b) => ORDER[a.status] - ORDER[b.status]);
   return (
-    <View style={styles.list}>
+    <ListGroup>
       {sorted.map((item) => (
-        <View key={item.id} style={[styles.item, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-          <Icon name={ICON[item.status]} color={TONE[item.status]} />
+        <View key={item.id} style={styles.item} accessible={!item.action} accessibilityLabel={`${item.title}. ${item.detail}`}>
+          <Icon name={ICON[item.status]} size={20} color={TONE[item.status]} />
           <View style={styles.text}>
-            <Text variant="label">{item.title}</Text>
-            <Text variant="caption" color="textMuted">
+            <Text variant="body">{item.title}</Text>
+            <Text variant="subhead" color="textMuted">
               {item.detail}
             </Text>
             {item.action && (
               <View style={styles.action}>
                 <Button
                   label={item.action.label}
+                  size="sm"
                   variant={item.status === 'blocking' ? 'primary' : 'secondary'}
                   loading={running === item.id}
                   onPress={async () => {
@@ -47,13 +47,12 @@ export function ReadinessList({ items, onChanged }: { items: ReadinessItem[] | n
           </View>
         </View>
       ))}
-    </View>
+    </ListGroup>
   );
 }
 
 const styles = StyleSheet.create({
-  list: { gap: spacing.sm },
-  item: { flexDirection: 'row', gap: spacing.md, padding: spacing.md, borderRadius: radii.md, borderWidth: StyleSheet.hairlineWidth },
+  item: { flexDirection: 'row', gap: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: spacing.md + 2 },
   text: { flex: 1, gap: 2 },
   action: { marginTop: spacing.sm, alignSelf: 'flex-start' },
 });

@@ -1,16 +1,24 @@
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
-import { haptics } from '../haptics';
-import { type ColorName, radii, spacing, useTheme } from '../theme';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { type ColorName, radii, spacing, type TypographyVariant, useTheme } from '../theme';
 import { Icon, type IconName } from './Icon';
+import { Tappable } from './Pressable';
 import { Text } from './Text';
 
-type Variant = 'primary' | 'secondary' | 'ghost' | 'danger';
+type Variant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'accent';
+type Size = 'sm' | 'md' | 'lg';
 
-const VARIANTS: Record<Variant, { bg: ColorName | null; fg: ColorName; border?: ColorName }> = {
+const VARIANTS: Record<Variant, { bg: ColorName | null; fg: ColorName }> = {
   primary: { bg: 'primary', fg: 'onPrimary' },
-  secondary: { bg: 'surfaceAlt', fg: 'text' },
-  ghost: { bg: null, fg: 'primary' },
-  danger: { bg: 'dangerMuted', fg: 'danger' },
+  accent: { bg: 'accent', fg: 'onAccent' },
+  secondary: { bg: 'surface', fg: 'text' },
+  ghost: { bg: null, fg: 'text' },
+  danger: { bg: null, fg: 'danger' },
+};
+
+const SIZES: Record<Size, { height: number; pad: number; icon: number; text: TypographyVariant }> = {
+  sm: { height: 36, pad: spacing.md + 2, icon: 16, text: 'callout' },
+  md: { height: 48, pad: spacing.lg + 2, icon: 18, text: 'callout' },
+  lg: { height: 56, pad: spacing.xl, icon: 20, text: 'headline' },
 };
 
 export interface ButtonProps {
@@ -18,7 +26,7 @@ export interface ButtonProps {
   onPress: () => void;
   variant?: Variant;
   icon?: IconName;
-  size?: 'md' | 'lg';
+  size?: Size;
   loading?: boolean;
   disabled?: boolean;
   flex?: boolean;
@@ -28,42 +36,40 @@ export interface ButtonProps {
 export function Button({ label, onPress, variant = 'primary', icon, size = 'md', loading, disabled, flex, accessibilityHint }: ButtonProps) {
   const { colors } = useTheme();
   const v = VARIANTS[variant];
+  const s = SIZES[size];
   const inactive = disabled || loading;
   return (
-    <Pressable
+    <Tappable
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityHint={accessibilityHint}
       accessibilityState={{ disabled: !!inactive, busy: !!loading }}
       disabled={inactive}
-      onPress={() => {
-        haptics.tap();
-        onPress();
-      }}
-      style={({ pressed }) => [
+      onPress={onPress}
+      style={[
         styles.base,
-        size === 'lg' && styles.lg,
+        { minHeight: s.height, paddingHorizontal: v.bg ? s.pad : spacing.sm, backgroundColor: v.bg ? colors[v.bg] : 'transparent' },
         flex && styles.flex,
-        { backgroundColor: v.bg ? colors[v.bg] : 'transparent', opacity: inactive ? 0.5 : pressed ? 0.85 : 1 },
+        inactive && styles.inactive,
       ]}
     >
       {loading ? (
         <ActivityIndicator color={colors[v.fg]} />
       ) : (
         <View style={styles.row}>
-          {icon && <Icon name={icon} size={size === 'lg' ? 22 : 18} color={v.fg} />}
-          <Text variant={size === 'lg' ? 'heading' : 'label'} color={v.fg} numberOfLines={1}>
+          {icon && <Icon name={icon} size={s.icon} color={v.fg} />}
+          <Text variant={s.text} color={v.fg} numberOfLines={1}>
             {label}
           </Text>
         </View>
       )}
-    </Pressable>
+    </Tappable>
   );
 }
 
 const styles = StyleSheet.create({
-  base: { minHeight: 44, borderRadius: radii.md, paddingHorizontal: spacing.lg, alignItems: 'center', justifyContent: 'center' },
-  lg: { minHeight: 56, borderRadius: radii.lg },
+  base: { borderRadius: radii.pill, alignItems: 'center', justifyContent: 'center' },
   flex: { flex: 1 },
+  inactive: { opacity: 0.4 },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
 });

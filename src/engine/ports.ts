@@ -45,10 +45,16 @@ export interface RegionBackupPort {
   apply(regions: PlannedRegion[], alarms: ReadonlyMap<string, Alarm>): Promise<void>;
 }
 
+export interface ConnectivityPort {
+  /** Whether Wi-Fi/cell positioning works now (false on Android without internet). */
+  coarseLocationAvailable(): Promise<boolean>;
+}
+
 export interface EnginePorts {
   geofences: GeofencePort;
   tracking: TrackingPort;
   alerts: AlertPort;
   backups: RegionBackupPort;
+  connectivity: ConnectivityPort;
   now: () => number;
 }

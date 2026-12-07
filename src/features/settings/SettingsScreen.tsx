@@ -1,18 +1,18 @@
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
 import { Alert, Linking, StyleSheet, View } from 'react-native';
-import { SOUNDS, VIBRATIONS } from '../../config/alertCatalog';
 import { MAP_ATTRIBUTION } from '../../config/providers';
 import { TRAVEL_MODE_ORDER, TRAVEL_MODES } from '../../domain/alarm/travelModes';
-import type { SoundId, VibrationId } from '../../domain/alarm/types';
 import { formatDistance } from '../../domain/geo/format';
 import { engine } from '../../engine';
+import { clearOfflineMaps } from '../../services/maps/offlineAreas';
 import { usePreferences } from '../../state/hooks';
 import { preferencesActions } from '../../state/stores';
-import { Banner, Button, Card, Chips, ListRow, RadiusSlider, Screen, Section, SwitchRow, Text } from '../../ui/components';
+import { Chips, ListGroup, ListItem, RadiusSlider, Screen, Section, Segmented, SwitchItem, Text } from '../../ui/components';
 import { spacing } from '../../ui/theme';
-import { TestAlarmButton } from '../create/AlarmOptions';
+import { SOUND_OPTIONS, VIBRATION_OPTIONS } from '../create/AlarmOptions';
 import { TRAVEL_MODE_ICONS } from '../shared/presentation';
+import { TestSoundItem } from '../shared/TestSound';
 import { useReadiness } from '../shared/useReadiness';
 
 const WARNING_MINUTES = [1, 2, 3, 5, 10];
@@ -24,115 +24,162 @@ export function SettingsScreen() {
   const { status } = useReadiness();
 
   const deleteAll = () =>
-    Alert.alert('Delete all data?', 'This stops every alarm and erases saved places, history and settings from this device. It cannot be undone.', [
+    Alert.alert('Delete all data?', 'This stops every alarm and erases saved places, history, offline maps and settings from this device. It can’t be undone.', [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Delete everything',
         style: 'destructive',
         onPress: async () => {
           await engine.deleteAllData();
+          await clearOfflineMaps().catch((e: unknown) => console.warn('[settings] offline maps not cleared', e));
           router.replace('/onboarding');
         },
       },
     ]);
 
   return (
-    <Screen>
-      <Text variant="title" accessibilityRole="header">
-        Settings
-      </Text>
-
+    <Screen title="Settings">
       <Section title="Reliability">
-        <Card onPress={() => router.push('/readiness')} accessibilityLabel="Alarm readiness check">
-          <ListRow
-            icon={status === 'ok' ? 'shield-checkmark' : 'shield-outline'}
+        <ListGroup>
+          <ListItem
+            icon={status === 'ok' ? 'shield-checkmark-outline' : 'shield-outline'}
             iconColor={status === 'ok' ? 'success' : status === 'blocking' ? 'danger' : 'warning'}
             title="Alarm readiness check"
-            subtitle={status === 'ok' ? 'Everything needed is allowed.' : status === 'blocking' ? 'Something prevents alarms from ringing.' : 'Some settings may delay alarms.'}
+            subtitle={status === 'ok' ? 'Everything needed is allowed' : status === 'blocking' ? 'Something stops alarms from ringing' : 'Some settings may delay alarms'}
             chevron
+            onPress={() => router.push('/readiness')}
           />
-        </Card>
-        <SwitchRow
-          icon="cellular-outline"
-          title="Warn when location signal is lost"
-          subtitle="Notifies you if no location arrives for several minutes near your destination (tunnels, underground)."
-          value={prefs.signalLossWarnings}
-          onChange={(signalLossWarnings) => update({ signalLossWarnings })}
-        />
+          <SwitchItem
+            icon="cellular-outline"
+            title="Signal-loss warning"
+            subtitle="Tells you if location stops arriving near your destination (tunnels, underground)"
+            value={prefs.signalLossWarnings}
+            onChange={(signalLossWarnings: boolean) => update({ signalLossWarnings })}
+          />
+        </ListGroup>
       </Section>
 
-      <Section title="New alarm defaults">
-        <Text variant="label">Default radius · {formatDistance(prefs.defaultRadiusM, prefs.units)}</Text>
-        <RadiusSlider value={prefs.defaultRadiusM} onChange={(defaultRadiusM) => update({ defaultRadiusM })} units={prefs.units} />
-        <Text variant="label">Travel mode</Text>
-        <Chips
-          scrollable
-          options={TRAVEL_MODE_ORDER.map((m) => ({ value: m, label: TRAVEL_MODES[m].label, icon: TRAVEL_MODE_ICONS[m] }))}
-          selected={prefs.defaultTravelMode}
-          onChange={(defaultTravelMode) => update({ defaultTravelMode })}
-        />
-        <Text variant="label">Smart radius: warn me about</Text>
-        <Chips options={WARNING_MINUTES.map((m) => ({ value: m, label: `${m} min` }))} selected={prefs.warningMinutes} onChange={(warningMinutes) => update({ warningMinutes })} />
-        <SwitchRow icon="notifications-outline" title="Early warning" value={prefs.earlyWarningEnabled} onChange={(earlyWarningEnabled) => update({ earlyWarningEnabled })} />
-        {prefs.earlyWarningEnabled && (
-          <Chips options={EARLY_MINUTES.map((m) => ({ value: m, label: `${m} min before` }))} selected={prefs.earlyWarningMinutes} onChange={(earlyWarningMinutes) => update({ earlyWarningMinutes })} />
-        )}
-        <SwitchRow icon="bed-outline" title="Sleep mode" subtitle="Repeat alerts until you respond." value={prefs.sleepMode} onChange={(sleepMode) => update({ sleepMode })} />
+      <Section title="New alarms">
+        <ListGroup>
+          <ListItem
+            icon="radio-button-on-outline"
+            title="Default radius"
+            value={formatDistance(prefs.defaultRadiusM, prefs.units)}
+            below={<RadiusSlider value={prefs.defaultRadiusM} onChange={(defaultRadiusM) => update({ defaultRadiusM })} units={prefs.units} />}
+          />
+          <ListItem
+            icon={TRAVEL_MODE_ICONS[prefs.defaultTravelMode]}
+            title="Travel mode"
+            value={TRAVEL_MODES[prefs.defaultTravelMode].label}
+            below={
+              <Chips
+                scrollable
+                inset
+                options={TRAVEL_MODE_ORDER.map((m) => ({ value: m, label: TRAVEL_MODES[m].label }))}
+                selected={prefs.defaultTravelMode}
+                onChange={(defaultTravelMode) => update({ defaultTravelMode })}
+              />
+            }
+          />
+          <ListItem
+            icon="sparkles-outline"
+            title="Smart radius warns me"
+            value={`${prefs.warningMinutes} min ahead`}
+            below={<Chips inset scrollable options={WARNING_MINUTES.map((m) => ({ value: m, label: `${m} min` }))} selected={prefs.warningMinutes} onChange={(warningMinutes) => update({ warningMinutes })} />}
+          />
+          <SwitchItem
+            icon="notifications-outline"
+            title="Early warning"
+            value={prefs.earlyWarningEnabled}
+            onChange={(earlyWarningEnabled: boolean) => update({ earlyWarningEnabled })}
+            below={<Chips inset options={EARLY_MINUTES.map((m) => ({ value: m, label: `${m} min` }))} selected={prefs.earlyWarningMinutes} onChange={(earlyWarningMinutes) => update({ earlyWarningMinutes })} />}
+          />
+          <SwitchItem icon="bed-outline" title="Sleep mode" subtitle="Repeat alerts until you respond" value={prefs.sleepMode} onChange={(sleepMode: boolean) => update({ sleepMode })} />
+        </ListGroup>
       </Section>
 
-      <Section title="Alarm sound">
-        <Chips options={(Object.keys(SOUNDS) as SoundId[]).map((id) => ({ value: id, label: SOUNDS[id].label }))} selected={prefs.sound} onChange={(sound) => update({ sound })} />
-        <Chips options={(Object.keys(VIBRATIONS) as VibrationId[]).map((id) => ({ value: id, label: VIBRATIONS[id].label }))} selected={prefs.vibration} onChange={(vibration) => update({ vibration })} />
-        <TestAlarmButton sound={prefs.sound} vibration={prefs.vibration} />
+      <Section title="Sound">
+        <ListGroup>
+          <ListItem icon="musical-notes-outline" title="Sound" below={<Segmented options={SOUND_OPTIONS} selected={prefs.sound} onChange={(sound) => update({ sound })} accessibilityLabel="Alarm sound" />} />
+          <ListItem
+            icon="phone-portrait-outline"
+            title="Vibration"
+            below={<Segmented options={VIBRATION_OPTIONS} selected={prefs.vibration} onChange={(vibration) => update({ vibration })} accessibilityLabel="Vibration" />}
+          />
+          <TestSoundItem sound={prefs.sound} vibration={prefs.vibration} />
+        </ListGroup>
       </Section>
 
       <Section title="Appearance">
-        <Chips
-          options={[
-            { value: 'system', label: 'System' },
-            { value: 'light', label: 'Light' },
-            { value: 'dark', label: 'Dark' },
-          ]}
-          selected={prefs.theme}
-          onChange={(theme) => update({ theme })}
-        />
-        <Chips
-          options={[
-            { value: 'metric', label: 'Kilometres' },
-            { value: 'imperial', label: 'Miles' },
-          ]}
-          selected={prefs.units}
-          onChange={(units) => update({ units })}
-        />
+        <ListGroup>
+          <ListItem
+            icon="contrast-outline"
+            title="Theme"
+            below={
+              <Segmented
+                options={[
+                  { value: 'system', label: 'System' },
+                  { value: 'light', label: 'Light' },
+                  { value: 'dark', label: 'Dark' },
+                ]}
+                selected={prefs.theme}
+                onChange={(theme) => update({ theme })}
+                accessibilityLabel="Theme"
+              />
+            }
+          />
+          <ListItem
+            icon="resize-outline"
+            title="Units"
+            below={
+              <Segmented
+                options={[
+                  { value: 'metric', label: 'Kilometres' },
+                  { value: 'imperial', label: 'Miles' },
+                ]}
+                selected={prefs.units}
+                onChange={(units) => update({ units })}
+                accessibilityLabel="Units"
+              />
+            }
+          />
+        </ListGroup>
       </Section>
 
-      <Section title="Privacy">
-        <Text variant="caption" color="textMuted">
-          No account. No tracking. Your location is used on this phone only to detect arrival — it is never uploaded or stored as a trail. Search sends just
-          the text you type to Photon (OpenStreetMap); maps download tiles from OpenFreeMap.
-        </Text>
-        <Button label="Delete all data" icon="trash-outline" variant="danger" onPress={deleteAll} />
+      <Section
+        title="Privacy"
+        footer="No account and no tracking. Your location stays on this phone and is never stored as a trail. Search sends only the text you type to Photon (OpenStreetMap). Maps come from OpenFreeMap; the area around each active alarm is saved for offline use."
+      >
+        <ListGroup>
+          <ListItem icon="trash-outline" title="Delete all data" tone="danger" onPress={deleteAll} />
+        </ListGroup>
       </Section>
 
-      <Section title="Good to know">
-        <Banner
-          tone="info"
-          title="What NearYet can't do"
-          body="It can't ring if the phone is off, if you force-stop/force-quit it on Android, or override silent mode and Do Not Disturb for notifications. Underground, arrival may be detected late. For critical trips, also set a regular time-based alarm."
-        />
+      <Section
+        title="Good to know"
+        footer="NearYet can’t ring if the phone is off or, on Android, if you force-stop it, and notifications follow your silent and Do Not Disturb settings. Underground, arrival can be detected late. For critical trips, also set a regular alarm."
+      >
+        <ListGroup>
+          <ListItem icon="cloud-offline-outline" title="Works offline" subtitle="Alarms, GPS, saved and recent places, and maps of active alarms need no internet" />
+        </ListGroup>
       </Section>
+
+      {__DEV__ && (
+        <ListGroup>
+          <ListItem icon="construct-outline" title="Location simulator" value="Dev" chevron onPress={() => router.push('/dev/simulator')} />
+        </ListGroup>
+      )}
 
       <View style={styles.about}>
-        <Text variant="caption" color="textMuted" align="center">
+        <Text variant="caption" color="textFaint" align="center">
           NearYet {Constants.expoConfig?.version ?? ''} · {MAP_ATTRIBUTION}
         </Text>
-        <Text variant="caption" color="primary" align="center" accessibilityRole="link" onPress={() => void Linking.openURL('https://www.openstreetmap.org/copyright')}>
+        <Text variant="caption" color="textMuted" align="center" accessibilityRole="link" onPress={() => void Linking.openURL('https://www.openstreetmap.org/copyright')}>
           OpenStreetMap copyright and licence
         </Text>
       </View>
-      {__DEV__ && <Button label="Location simulator (dev)" icon="construct-outline" variant="ghost" onPress={() => router.push('/dev/simulator')} />}
     </Screen>
   );
 }
 
-const styles = StyleSheet.create({ about: { gap: spacing.xs, marginTop: spacing.lg } });
+const styles = StyleSheet.create({ about: { gap: spacing.xs } });

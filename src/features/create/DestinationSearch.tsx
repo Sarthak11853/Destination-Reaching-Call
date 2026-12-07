@@ -1,78 +1,116 @@
 import { useMemo, useState } from 'react';
-import { ActivityIndicator, StyleSheet, TextInput, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import type { TravelMode } from '../../domain/alarm/types';
+import { formatDistance } from '../../domain/geo/format';
 import type { LatLng } from '../../domain/geo/types';
-import type { PlaceSuggestion } from '../../services/geocoding/types';
-import { useSavedPlaces } from '../../state/hooks';
-import type { SavedPlace } from '../../state/stores';
-import { Banner, Button, Icon, IconButton, ListRow, Section, Text } from '../../ui/components';
-import { radii, spacing, typography, useTheme } from '../../ui/theme';
+import { type LocalPlace, searchLocalPlaces } from '../../domain/places/localSearch';
+import { useOnline } from '../../services/network/connectivity';
+import { usePreferences } from '../../state/hooks';
+import { ListGroup, ListItem, Notice, Section, Text, TextField } from '../../ui/components';
+import { spacing } from '../../ui/theme';
+import { useLocalPlaces } from './useLocalPlaces';
 import { usePlaceSearch } from './usePlaceSearch';
+
+export interface DestinationChoice {
+  name: string;
+  address?: string;
+  coordinate: LatLng;
+  savedPlaceId?: string;
+  radiusM?: number;
+  travelMode?: TravelMode;
+}
 
 export interface DestinationSearchProps {
   near: LatLng | null;
-  onSelect: (place: PlaceSuggestion, saved?: SavedPlace) => void;
+  onSelect: (choice: DestinationChoice) => void;
   onPickOnMap: () => void;
 }
 
+/**
+ * Finding a destination. Places already on the phone come first and work offline;
+ * online search (Photon) adds results below. Coordinates and full Maps links are
+ * parsed on the device.
+ */
 export function DestinationSearch({ near, onSelect, onPickOnMap }: DestinationSearchProps) {
-  const { colors } = useTheme();
   const [query, setQuery] = useState('');
-  const search = usePlaceSearch(query, near);
-  const saved = useSavedPlaces();
-  const q = query.trim().toLowerCase();
-  const savedMatches = useMemo(() => (q ? saved.filter((p) => p.name.toLowerCase().includes(q)) : saved).slice(0, 5), [saved, q]);
+  const online = useOnline();
+  const { units } = usePreferences();
+  const search = usePlaceSearch(query, near, online);
+  const local = useLocalPlaces();
+  const localMatches = useMemo(() => searchLocalPlaces(local, query, query.trim() ? 5 : 8), [local, query]);
+
+  const localSubtitle = (p: LocalPlace) =>
+    p.address || [p.radiusM ? `Rings within ${formatDistance(p.radiusM, units)}` : null, p.source === 'saved' ? 'Saved' : 'Recent'].filter(Boolean).join(' · ');
 
   return (
     <View style={styles.wrap}>
-      <View style={[styles.input, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-        <Icon name="search" size={20} color="textMuted" />
-        <TextInput
-          autoFocus
-          value={query}
-          onChangeText={setQuery}
-          placeholder="Station, address, coordinates or Maps link"
-          placeholderTextColor={colors.textMuted}
-          style={[typography.body, styles.field, { color: colors.text }]}
-          autoCorrect={false}
-          returnKeyType="search"
-          accessibilityLabel="Search destination"
-          clearButtonMode="never"
+      <TextField
+        autoFocus
+        icon="search"
+        value={query}
+        onChangeText={setQuery}
+        onClear={() => setQuery('')}
+        loading={search.status === 'loading'}
+        placeholder="Station, address, coordinates or link"
+        autoCorrect={false}
+        returnKeyType="search"
+        accessibilityLabel="Search destination"
+      />
+
+      <ListGroup>
+        <ListItem icon="map-outline" title="Choose on the map" onPress={onPickOnMap} chevron />
+      </ListGroup>
+
+      {!online && (
+        <Notice
+          icon="cloud-offline-outline"
+          title="You’re offline"
+          body="Search needs internet. Your places, coordinates and full Maps links still work — and so do alarms."
         />
-        {search.status === 'loading' && <ActivityIndicator color={colors.primary} />}
-        {query.length > 0 && <IconButton icon="close" label="Clear search" size={28} onPress={() => setQuery('')} />}
-      </View>
+      )}
 
-      <Button label="Choose on map instead" icon="map-outline" variant="secondary" onPress={onPickOnMap} />
-
-      {savedMatches.length > 0 && (
-        <Section title="Saved places">
-          {savedMatches.map((p) => (
-            <ListRow key={p.id} icon="star" iconColor="warning" title={p.name} subtitle={p.address} onPress={() => onSelect({ ...p, address: p.address ?? "" }, p)} />
-          ))}
+      {localMatches.length > 0 && (
+        <Section title={query.trim() ? 'Your places' : 'Saved & recent'}>
+          <ListGroup>
+            {localMatches.map((p) => (
+              <ListItem
+                key={p.key}
+                icon={p.source === 'saved' ? 'star-outline' : 'time-outline'}
+                title={p.name}
+                subtitle={localSubtitle(p)}
+                onPress={() => onSelect(p)}
+              />
+            ))}
+          </ListGroup>
         </Section>
       )}
 
       {search.status === 'results' && (
-        <Section title={search.source === 'parsed' ? 'From your input' : 'Results'}>
+        <Section title={search.source === 'parsed' ? 'From what you entered' : 'Search results'} footer={search.source === 'search' ? 'Search by Photon · © OpenStreetMap contributors' : undefined}>
           {search.results.length === 0 ? (
-            <Text color="textMuted">No places found. Try a different spelling, or choose on the map.</Text>
-          ) : (
-            search.results.map((r) => <ListRow key={r.id} icon="location-outline" title={r.name} subtitle={r.address} onPress={() => onSelect(r)} />)
-          )}
-          {search.source === 'search' && (
-            <Text variant="caption" color="textMuted">
-              Search by Photon · © OpenStreetMap contributors
+            <Text variant="subhead" color="textMuted" style={styles.hint}>
+              No places found. Try another spelling, or choose on the map.
             </Text>
+          ) : (
+            <ListGroup>
+              {search.results.map((r) => (
+                <ListItem key={r.id} icon="location-outline" title={r.name} subtitle={r.address} onPress={() => onSelect(r)} />
+              ))}
+            </ListGroup>
           )}
         </Section>
       )}
-      {search.status === 'error' && <Banner tone="warning" title="Search unavailable" body={search.message} />}
+      {search.status === 'error' && <Notice tone="warning" title="Search unavailable" body={search.message} />}
+      {search.status === 'offline' && localMatches.length === 0 && (
+        <Text variant="subhead" color="textMuted" style={styles.hint}>
+          Nothing on this phone matches “{query.trim()}”. Choose on the map, or paste coordinates.
+        </Text>
+      )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  wrap: { gap: spacing.lg },
-  input: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, borderRadius: radii.md, borderWidth: 1, paddingHorizontal: spacing.md, minHeight: 52 },
-  field: { flex: 1, paddingVertical: spacing.sm },
+  wrap: { gap: spacing.xl },
+  hint: { paddingHorizontal: spacing.xs },
 });

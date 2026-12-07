@@ -13,7 +13,7 @@ const DEST = { latitude: 48.8584, longitude: 2.2945 };
 function fakePorts() {
   let now = new Date(2026, 11, 2, 9, 0).getTime();
   const log: string[] = [];
-  const state = { regions: [] as PlannedRegion[], tracking: null as TrackingPlan | null, watchdog: null as number | null, blockTracking: false };
+  const state = { regions: [] as PlannedRegion[], tracking: null as TrackingPlan | null, watchdog: null as number | null, blockTracking: false, online: true };
   const alerts: AlertPort = {
     ring: async (a) => void log.push(`ring:${a.id}`),
     silence: async (id) => void log.push(`silence:${id}`),
@@ -38,6 +38,7 @@ function fakePorts() {
     },
     alerts,
     backups: { supported: false, apply: async () => undefined },
+    connectivity: { coarseLocationAvailable: async () => state.online },
     now: () => now,
   };
   return { ports, log, state, advance: (ms: number) => (now += ms), now: () => now };
@@ -147,6 +148,41 @@ describe('MonitoringEngine', () => {
     alarmsPersistence.store.setState({ alarms: saved });
     await new MonitoringEngine(f.ports).handleGeofenceEvent(`ny:arrival:${alarm.id}`, 'enter');
     expect(f.log).toEqual([`ring:${alarm.id}`]);
+  });
+
+  it('falls back to occasional GPS checks while offline, and stops them back online', async () => {
+    const f = fakePorts();
+    f.state.online = false;
+    const engine = new MonitoringEngine(f.ports);
+    const alarm = await engine.createAlarm(draft(), fixAt(200_000, f.now()));
+    expect(f.state.tracking).toMatchObject({ tier: 'backup', accuracy: 'high', timeIntervalMs: 300_000 });
+    expect(engine.getHealth()).toBe('backup');
+    // Signal-loss warning allows for slow checks: 3 missed updates.
+    expect(f.state.watchdog).toBe(f.now() + 900_000);
+
+    f.advance(40 * 60_000);
+    await engine.handleLocationFixes([fixAt(9_000, f.now())]);
+    expect(f.state.tracking?.timeIntervalMs).toBe(30_000);
+
+    f.advance(30_000);
+    await engine.handleLocationFixes([fixAt(5_000, f.now())]);
+    expect(f.state.tracking).toMatchObject({ tier: 'approach', accuracy: 'high' });
+
+    f.state.online = true;
+    f.advance(30_000);
+    await engine.handleLocationFixes([fixAt(4_500, f.now())]);
+    expect(f.state.tracking).toMatchObject({ tier: 'approach', accuracy: 'balanced' });
+
+    await engine.dispatch(alarm.id, { type: 'cancel' });
+    expect(f.state.tracking).toBeNull();
+  });
+
+  it('uses no location hardware far away while online', async () => {
+    const f = fakePorts();
+    const engine = new MonitoringEngine(f.ports);
+    await engine.createAlarm(draft(), fixAt(200_000, f.now()));
+    expect(f.state.tracking).toBeNull();
+    expect(engine.getHealth()).toBe('geofences');
   });
 
   it('delete-all stops monitoring and erases data', async () => {

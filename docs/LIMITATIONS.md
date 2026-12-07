@@ -71,6 +71,17 @@ Android restricts starting foreground services from the background. If tracking 
 start when the approach geofence fires, NearYet keeps the arrival geofence and shows
 a notification asking the user to open the app briefly. It does not silently fail.
 
+### Offline (no mobile data or Wi-Fi)
+
+GPS works without internet, but Android's network-assisted positioning and timely
+geofence callbacks don't. While offline, NearYet therefore checks your position with
+GPS every 30 s to 5 min (the *backup* tier, see ARCHITECTURE §2), which costs more
+battery than geofences alone, and switches to continuous GPS near the destination.
+iOS is unaffected. One gap: if the connection drops while the phone is locked and only
+geofences are active, NearYet notices at the next location or geofence event or when
+the app is opened, not immediately. Airplane mode with location on is the worst case;
+open NearYet once after switching it on.
+
 ### No signal: tunnels, underground metro, deep buildings
 No GPS fix means no new position. While tracking near a destination, NearYet keeps a
 **signal-loss warning** notification scheduled about 6 minutes ahead and pushes it
@@ -111,9 +122,10 @@ readiness check asks for it.
   services with fair-use expectations and no SLA. Both are OpenStreetMap-based and
   attribution is displayed. For production at scale, self-host Photon and the tile
   server, or switch to a commercial plan, via `src/config/providers.ts`.
-* Without internet the map shows cached tiles or an offline notice, and search is
-  unavailable. Pasted coordinates and full Google Maps links still work, and alarms
-  already set are unaffected.
+* Without internet, search shows only your saved and recent places; pasted
+  coordinates and full Google Maps links still work. The map shows the area saved for
+  each active alarm (downloaded when the alarm started online), other cached tiles, or
+  a plain canvas with the rings and your position. Alarms already set are unaffected.
 * Short Google Maps links (`maps.app.goo.gl`) need one network request to expand.
   Google can change its link formats; links that no longer contain coordinates are
   reported as unreadable rather than guessed.
@@ -121,7 +133,7 @@ readiness check asks for it.
 ## Not verified in the development environment
 
 This code was written and checked in a Linux container without Android SDK, Xcode or
-physical phones. The following passed: TypeScript, ESLint, 52 unit tests, a Hermes
+physical phones. The following passed: TypeScript, ESLint, 65 unit tests, a Hermes
 release bundle export, and `expo prebuild` (generated AndroidManifest and Info.plist
 inspected). The following still needs verification before release:
 

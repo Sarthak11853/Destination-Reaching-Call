@@ -4,9 +4,11 @@
  * point these at a self-hosted instance or a commercial plan — nothing else changes.
  */
 export const MAP_STYLES = {
-  light: 'https://tiles.openfreemap.org/styles/liberty',
+  /** Positron: a quiet, low-colour style that keeps the alarm rings readable. */
+  light: 'https://tiles.openfreemap.org/styles/positron',
   dark: 'https://tiles.openfreemap.org/styles/dark',
 } as const;
+export type MapStyleName = keyof typeof MAP_STYLES;
 
 export const MAP_ATTRIBUTION = '© OpenStreetMap contributors · OpenFreeMap';
 

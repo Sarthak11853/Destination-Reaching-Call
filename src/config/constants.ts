@@ -33,6 +33,13 @@ export const TRACKING = {
   finalMarginMinM: 500,
   /** Leaving the approach ring by this factor stops tracking (hysteresis). */
   exitHysteresisFactor: 1.3,
+  /**
+   * Offline backup (Android without internet, where OS geofences go quiet): GPS checks
+   * spaced to about half the fastest possible time to reach the approach ring, picked
+   * from these steps so location updates restart rarely.
+   */
+  backupIntervalStepsMs: [30_000, 60_000, 120_000, 300_000] as readonly number[],
+  backupIntervalUnknownMs: 60_000,
 } as const;
 
 export const RECURRING = {
@@ -55,8 +62,10 @@ export const ALERTS = {
 export const SIGNAL_WATCHDOG = {
   /** No usable fix for this long while tracking → OS-delivered warning notification. */
   timeoutMs: 6 * 60_000,
-  /** Avoid rescheduling on every fix: only push back when less than this remains. */
-  rescheduleWhenRemainingBelowMs: 5 * 60_000,
+  /** With slow (offline backup) updates, allow this many missed updates before warning. */
+  missedUpdates: 3,
+  /** Reschedule at most this often, not on every fix. */
+  minRescheduleGapMs: 60_000,
 } as const;
 
 export const STORAGE = {

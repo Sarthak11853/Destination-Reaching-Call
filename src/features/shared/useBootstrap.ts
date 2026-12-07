@@ -5,6 +5,7 @@ import { AppState } from 'react-native';
 import { engine } from '../../engine';
 import { ensureNotificationSetup } from '../../services/alerts/notificationAlerts';
 import { handleNotificationResponse, installForegroundHandler } from '../../services/alerts/notificationResponses';
+import { onConnectivityChange } from '../../services/network/connectivity';
 import { useRingingAlarm } from '../../state/hooks';
 import { hydrateAll } from '../../state/stores';
 
@@ -25,9 +26,13 @@ export function useBootstrap(): boolean {
     const appState = AppState.addEventListener('change', (s) => {
       if (s === 'active') void engine.tick();
     });
+    // Losing or regaining internet changes what Android can detect on its own; the engine
+    // re-plans (switching the offline GPS backup on or off).
+    const offConnectivity = onConnectivityChange(() => void engine.tick());
     return () => {
       mounted = false;
       appState.remove();
+      offConnectivity();
     };
   }, []);
 

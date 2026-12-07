@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, StyleSheet, TextInput, View } from 'react-native';
-import { radii, spacing, typography, useTheme } from '../theme';
+import { KeyboardAvoidingView, Modal, Platform, StyleSheet, View } from 'react-native';
+import { radii, spacing, useTheme } from '../theme';
 import { Button } from './Button';
 import { Text } from './Text';
+import { TextField } from './TextField';
 
 /** Cross-platform text prompt (Alert.prompt is iOS-only). */
 export function PromptModal({
@@ -50,16 +51,9 @@ function PromptBody({
     if (value.trim()) onSubmit(value.trim());
   };
   return (
-    <View style={[styles.sheet, { backgroundColor: colors.surface }]}>
-      <Text variant="heading">{title}</Text>
-      <TextInput
-        autoFocus
-        value={value}
-        onChangeText={setValue}
-        onSubmitEditing={submit}
-        style={[typography.body, styles.input, { color: colors.text, borderColor: colors.border }]}
-        accessibilityLabel={title}
-      />
+    <View style={[styles.sheet, { backgroundColor: colors.elevated }]}>
+      <Text variant="headline">{title}</Text>
+      <TextField autoFocus value={value} onChangeText={setValue} onSubmitEditing={submit} accessibilityLabel={title} onClear={() => setValue('')} />
       <View style={styles.row}>
         <Button label="Cancel" variant="secondary" flex onPress={onCancel} />
         <Button label={confirmLabel} flex disabled={!value.trim()} onPress={submit} />
@@ -70,7 +64,6 @@ function PromptBody({
 
 const styles = StyleSheet.create({
   backdrop: { flex: 1, justifyContent: 'center', padding: spacing.xl },
-  sheet: { borderRadius: radii.lg, padding: spacing.lg, gap: spacing.md },
-  input: { borderWidth: 1, borderRadius: radii.md, paddingHorizontal: spacing.md, minHeight: 48 },
+  sheet: { borderRadius: radii.xl, padding: spacing.xl, gap: spacing.lg },
   row: { flexDirection: 'row', gap: spacing.md },
 });

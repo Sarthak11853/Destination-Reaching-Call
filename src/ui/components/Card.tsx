@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, View, type ViewStyle } from 'react-native';
-import { haptics } from '../haptics';
+import { StyleSheet, View, type ViewStyle } from 'react-native';
 import { type ColorName, radii, spacing, useTheme } from '../theme';
+import { Tappable } from './Pressable';
 
+/** A soft, borderless panel. */
 export function Card({
   children,
   onPress,
@@ -19,24 +20,15 @@ export function Card({
   accessibilityLabel?: string;
 }) {
   const { colors } = useTheme();
-  const base = [styles.card, { backgroundColor: colors[tone], borderColor: colors.border }, style];
+  const base = [styles.card, { backgroundColor: colors[tone] }, style];
   if (!onPress) return <View style={base}>{children}</View>;
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel}
-      onPress={() => {
-        haptics.tap();
-        onPress();
-      }}
-      onLongPress={onLongPress}
-      style={({ pressed }) => [base, pressed && { opacity: 0.85 }]}
-    >
+    <Tappable accessibilityRole="button" accessibilityLabel={accessibilityLabel} onPress={onPress} onLongPress={onLongPress} style={base}>
       {children}
-    </Pressable>
+    </Tappable>
   );
 }
 
 const styles = StyleSheet.create({
-  card: { borderRadius: radii.lg, padding: spacing.lg, borderWidth: StyleSheet.hairlineWidth },
+  card: { borderRadius: radii.lg, padding: spacing.lg },
 });

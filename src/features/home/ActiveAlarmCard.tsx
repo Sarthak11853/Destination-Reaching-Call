@@ -2,60 +2,77 @@ import { router } from 'expo-router';
 import { memo } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { describeRecurrence } from '../../domain/alarm/recurrence';
+import { TRAVEL_MODES } from '../../domain/alarm/travelModes';
 import type { Alarm } from '../../domain/alarm/types';
 import { formatDistance } from '../../domain/geo/format';
+import { distanceM } from '../../domain/geo/geo';
+import type { LatLng } from '../../domain/geo/types';
 import { arrivalRadiusM } from '../../domain/monitoring/rings';
 import { engine } from '../../engine';
 import { usePreferences } from '../../state/hooks';
-import { Card, Icon, IconButton, Text } from '../../ui/components';
-import { radii, spacing, useTheme } from '../../ui/theme';
+import { Card, Icon, IconButton, StatusDot, Text } from '../../ui/components';
+import { spacing } from '../../ui/theme';
 import { alarmStatus, TRAVEL_MODE_ICONS } from '../shared/presentation';
 
-export const ActiveAlarmCard = memo(function ActiveAlarmCard({ alarm }: { alarm: Alarm }) {
+export const ActiveAlarmCard = memo(function ActiveAlarmCard({ alarm, here }: { alarm: Alarm; here?: LatLng | null }) {
   const { units } = usePreferences();
-  const { colors } = useTheme();
   const status = alarmStatus(alarm);
   const { runtime, settings } = alarm;
-  const distance = runtime.lastDistanceM != null ? `${formatDistance(runtime.lastDistanceM, units)} away · ` : '';
+  const distance = here ? distanceM(here, alarm.place.coordinate) : runtime.lastDistanceM;
   const canPause = runtime.status === 'armed' || runtime.status === 'snoozed';
+  const details = [
+    `Rings within ${formatDistance(arrivalRadiusM(alarm), units)}`,
+    TRAVEL_MODES[settings.travelMode].label,
+    settings.recurrence ? describeRecurrence(settings.recurrence) : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
 
   return (
-    <Card
-      onPress={() => router.push({ pathname: '/journey/[id]', params: { id: alarm.id } })}
-      accessibilityLabel={`${alarm.place.name}, ${status.label}`}
-    >
-      <View style={styles.row}>
-        <View style={[styles.mode, { backgroundColor: colors.primaryMuted }]}>
-          <Icon name={TRAVEL_MODE_ICONS[settings.travelMode]} color="primary" />
-        </View>
-        <View style={styles.text}>
-          <Text variant="heading" numberOfLines={1}>
+    <Card onPress={() => router.push({ pathname: '/journey/[id]', params: { id: alarm.id } })} accessibilityLabel={`${alarm.place.name}, ${status.label}`}>
+      <View style={styles.top}>
+        <View style={styles.flex}>
+          <Text variant="headline" numberOfLines={1}>
             {alarm.place.name}
           </Text>
-          <Text variant="caption" color="textMuted" numberOfLines={1}>
-            {distance}rings within {formatDistance(arrivalRadiusM(alarm), units)}
+          <Text variant="subhead" color="textMuted" numberOfLines={1}>
+            {details}
           </Text>
-          <View style={styles.status}>
-            <Icon name={status.icon} size={14} color={status.tone} />
-            <Text variant="caption" color={status.tone}>
-              {status.label}
-              {settings.recurrence ? ` · ${describeRecurrence(settings.recurrence)}` : ''}
-            </Text>
-          </View>
         </View>
         {canPause ? (
-          <IconButton icon="pause" label={`Pause alarm for ${alarm.place.name}`} onPress={() => void engine.dispatch(alarm.id, { type: 'pause' })} />
+          <IconButton icon="pause" size={36} background="background" label={`Pause alarm for ${alarm.place.name}`} onPress={() => void engine.dispatch(alarm.id, { type: 'pause' })} />
         ) : runtime.status === 'paused' ? (
-          <IconButton icon="play" color="onPrimary" background="primary" label={`Resume alarm for ${alarm.place.name}`} onPress={() => void engine.dispatch(alarm.id, { type: 'resume' })} />
+          <IconButton icon="play" size={36} background="primary" color="onPrimary" label={`Resume alarm for ${alarm.place.name}`} onPress={() => void engine.dispatch(alarm.id, { type: 'resume' })} />
         ) : null}
+      </View>
+      <View style={styles.bottom}>
+        <View style={styles.distance}>
+          {distance != null ? (
+            <>
+              <Text variant="number">{formatDistance(distance, units)}</Text>
+              <Text variant="subhead" color="textMuted">
+                away
+              </Text>
+            </>
+          ) : (
+            <Text variant="subhead" color="textMuted">
+              Distance shows once your location is known
+            </Text>
+          )}
+        </View>
+        <View style={styles.status}>
+          <Icon name={TRAVEL_MODE_ICONS[settings.travelMode]} size={16} color="textFaint" />
+          <StatusDot tone={status.tone} label={status.label} />
+        </View>
       </View>
     </Card>
   );
 });
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  mode: { width: 44, height: 44, borderRadius: radii.md, alignItems: 'center', justifyContent: 'center' },
-  text: { flex: 1, gap: 2 },
-  status: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  flex: { flex: 1, gap: 2 },
+  top: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md },
+  bottom: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', marginTop: spacing.lg },
+  distance: { flex: 1, flexDirection: 'row', alignItems: 'baseline', gap: spacing.xs + 2 },
+  status: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingBottom: 4 },
 });

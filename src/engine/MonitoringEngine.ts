@@ -18,7 +18,12 @@ export type UserAlarmAction = Extract<
   { type: 'acknowledge' | 'snoozeFor' | 'snoozeUntilCloser' | 'pause' | 'resume' | 'cancel' }
 >;
 
-export type MonitoringHealth = 'idle' | 'geofences' | 'tracking' | 'blocked';
+/**
+ * What monitoring is doing right now, for the UI.
+ * 'backup' = no internet on Android, so GPS is checked every few minutes instead of
+ * relying on geofences.
+ */
+export type MonitoringHealth = 'idle' | 'geofences' | 'backup' | 'tracking' | 'blocked';
 
 /**
  * Orchestrates alarms: feeds OS events through the pure reducer, executes the
@@ -36,6 +41,8 @@ export class MonitoringEngine {
   private lastAcceptedFix: LocationFix | null = null;
   private lastPersistAt = 0;
   private watchdogDueAt: number | null = null;
+  private watchdogTimeoutMs: number = SIGNAL_WATCHDOG.timeoutMs;
+  private trackedDestinations: string[] = [];
   private health: MonitoringHealth = 'idle';
   private readonly healthListeners = new Set<(h: MonitoringHealth) => void>();
 
@@ -255,7 +262,8 @@ export class MonitoringEngine {
       }
     }
 
-    const tracking = planTracking(alarms, clock, this.tier);
+    const env = { coarseAvailable: await this.ports.connectivity.coarseLocationAvailable().catch(() => true) };
+    const tracking = planTracking(alarms, clock, this.tier, env);
     const key = trackingKey(tracking);
     let blocked = false;
     if (forceStop || key !== this.appliedTrackingKey) {
@@ -265,13 +273,30 @@ export class MonitoringEngine {
       if (blocked) await this.ports.alerts.trackingBlocked(tracking.destinations).catch(() => undefined);
       else if (tracking.tier !== 'off') await this.ports.alerts.clearTrackingBlocked().catch(() => undefined);
     }
+    const previousTier = this.tier;
     this.tier = blocked ? 'off' : tracking.tier;
+    this.trackedDestinations = tracking.destinations;
 
-    if (this.tier === 'off') await this.setWatchdog(null, []);
-    else if (this.watchdogDueAt == null) await this.setWatchdog(clock.now + SIGNAL_WATCHDOG.timeoutMs, tracking.destinations);
+    if (this.tier === 'off') {
+      await this.setWatchdog(null, []);
+    } else {
+      // Slow offline checks need a longer silence before "signal lost" is believable.
+      this.watchdogTimeoutMs = Math.max(SIGNAL_WATCHDOG.timeoutMs, tracking.timeIntervalMs * SIGNAL_WATCHDOG.missedUpdates);
+      if (this.watchdogDueAt == null || this.tier !== previousTier) {
+        await this.setWatchdog(clock.now + this.watchdogTimeoutMs, tracking.destinations);
+      }
+    }
 
     this.setHealth(
-      blocked ? 'blocked' : this.tier !== 'off' ? 'tracking' : plan.geofences.length ? 'geofences' : 'idle',
+      blocked
+        ? 'blocked'
+        : this.tier === 'backup'
+          ? 'backup'
+          : this.tier !== 'off'
+            ? 'tracking'
+            : plan.geofences.length
+              ? 'geofences'
+              : 'idle',
     );
   }
 
@@ -279,9 +304,8 @@ export class MonitoringEngine {
   private async feedWatchdog(now: number) {
     if (this.tier === 'off') return;
     const due = this.watchdogDueAt;
-    if (due != null && due - now > SIGNAL_WATCHDOG.rescheduleWhenRemainingBelowMs) return;
-    const destinations = planTracking(this.alarms(), clockAt(now), this.tier).destinations;
-    await this.setWatchdog(now + SIGNAL_WATCHDOG.timeoutMs, destinations);
+    if (due != null && due - now > this.watchdogTimeoutMs - SIGNAL_WATCHDOG.minRescheduleGapMs) return;
+    await this.setWatchdog(now + this.watchdogTimeoutMs, this.trackedDestinations);
   }
 
   private async setWatchdog(at: number | null, destinations: string[]) {

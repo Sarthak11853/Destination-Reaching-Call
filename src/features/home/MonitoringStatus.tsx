@@ -1,37 +1,25 @@
 import { router } from 'expo-router';
+import { Notice, StatusDot } from '../../ui/components';
+import { monitoringLine } from '../shared/presentation';
 import { useMonitoringHealth } from '../shared/useMonitoringHealth';
 import { useReadiness } from '../shared/useReadiness';
-import { Banner } from '../../ui/components';
-import { useActiveAlarms } from '../../state/hooks';
 
-/** One honest line about what the app is doing right now and what it costs. */
-export function MonitoringStatus() {
-  const health = useMonitoringHealth();
+/** A setting that stops alarms gets a notice; otherwise one quiet status line. */
+export function ReadinessNotice() {
   const { status, items } = useReadiness();
-  const hasAlarms = useActiveAlarms().length > 0;
-  const openReadiness = { label: 'Review', onPress: () => router.push('/readiness') };
-
-  if (status === 'blocking') {
-    const first = items?.find((i) => i.status === 'blocking');
-    return <Banner tone="danger" title={first?.title ?? 'Alarms cannot work yet'} body="Fix this so your alarm can ring." action={openReadiness} />;
-  }
-  if (health === 'blocked') {
-    return (
-      <Banner
-        tone="warning"
-        title="Precise tracking was blocked in the background"
-        body="Your alarm is still set and will ring from the system geofence, possibly a little late."
-        action={{ label: 'Fix now', onPress: () => router.push('/readiness') }}
-      />
-    );
-  }
-  if (!hasAlarms) return null;
-  if (status === 'warning') {
-    return <Banner tone="warning" title="Alarm reliability could be better" body="A setting may delay your alarm." action={openReadiness} />;
-  }
-  return health === 'tracking' ? (
-    <Banner tone="info" title="Watching your approach" body="Location is being checked more often because you're getting close." />
-  ) : (
-    <Banner tone="success" title="Monitoring in low-power mode" body="Your phone's geofencing watches for your destination. GPS turns on only when you get close." />
+  if (status !== 'blocking') return null;
+  const first = items?.find((i) => i.status === 'blocking');
+  return (
+    <Notice
+      tone="danger"
+      title={first?.title ?? 'Alarms can’t ring yet'}
+      body="Fix this so your alarm can ring."
+      action={{ label: 'Review', onPress: () => router.push('/readiness') }}
+    />
   );
+}
+
+export function MonitoringLine() {
+  const line = monitoringLine(useMonitoringHealth());
+  return line ? <StatusDot tone={line.tone} label={line.label} /> : null;
 }

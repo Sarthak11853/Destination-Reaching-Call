@@ -3,7 +3,7 @@ import { clockAt, isRecurrenceActive } from '../alarm/recurrence';
 import { filterFixes } from '../monitoring/fixAssessment';
 import { planRegions } from '../monitoring/regionPlanner';
 import { parseRingId, ringId } from '../monitoring/rings';
-import { planTracking, tierForAlarm } from '../monitoring/trackingPolicy';
+import { backupIntervalMs, planTracking, tierForAlarm } from '../monitoring/trackingPolicy';
 import { clock, fixAt, makeAlarm, T0 } from './fixtures';
 
 describe('ring ids', () => {
@@ -70,6 +70,33 @@ describe('tracking policy', () => {
   it('falls back to the OS approach-ring state when no fix is known', () => {
     const inside = reduceAlarm(makeAlarm(), { type: 'regionEnter', ring: 'approach' }, clock()).alarm;
     expect(tierForAlarm(inside, clock(), 'off')).toBe('approach');
+  });
+
+  describe('offline (no Wi-Fi/cell positioning)', () => {
+    const offline = { coarseAvailable: false };
+
+    it('checks GPS occasionally instead of trusting geofences when far away', () => {
+      expect(tierForAlarm(makeAlarm(), clock(), 'off', offline)).toBe('backup');
+      expect(planTracking([withFix(60_000)], clock(), 'off', offline)).toMatchObject({ tier: 'backup', accuracy: 'high' });
+    });
+
+    it('spaces checks by how soon the approach ring could be reached', () => {
+      // train: top speed 90 m/s; approach edge 1000 + 4800 m
+      expect(backupIntervalMs(withFix(200_000), clock())).toBe(300_000); // ~36 min away at top speed
+      expect(backupIntervalMs(withFix(20_000), clock())).toBe(60_000); // ~2.6 min away
+      expect(backupIntervalMs(withFix(7_000), clock())).toBe(30_000);
+      expect(backupIntervalMs(makeAlarm(), clock())).toBe(60_000); // distance unknown
+    });
+
+    it('uses GPS for the approach tier, since balanced accuracy needs internet', () => {
+      expect(planTracking([withFix(5_000)], clock(), 'off', offline)).toMatchObject({ tier: 'approach', accuracy: 'high' });
+      expect(planTracking([withFix(5_000)], clock(), 'off')).toMatchObject({ tier: 'approach', accuracy: 'balanced' });
+    });
+
+    it('still uses nothing for alarms that cannot ring', () => {
+      const paused = reduceAlarm(makeAlarm(), { type: 'pause' }, clock()).alarm;
+      expect(planTracking([paused], clock(), 'off', offline).tier).toBe('off');
+    });
   });
 
   it('never tracks recurring alarms outside their schedule', () => {

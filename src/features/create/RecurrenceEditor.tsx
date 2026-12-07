@@ -1,7 +1,7 @@
 import { StyleSheet, View } from 'react-native';
 import { WEEKDAY_SHORT } from '../../domain/alarm/recurrence';
 import type { Recurrence, Weekday } from '../../domain/alarm/types';
-import { Chips, IconButton, SwitchRow, Text } from '../../ui/components';
+import { Chips, IconButton, ListGroup, SwitchItem, Text } from '../../ui/components';
 import { spacing } from '../../ui/theme';
 
 const DAYS: Weekday[] = [1, 2, 3, 4, 5, 6, 0];
@@ -11,7 +11,11 @@ const wrap = (m: number) => (m + 1440) % 1440;
 
 function TimeStepper({ label, minute, onChange }: { label: string; minute: number; onChange: (m: number) => void }) {
   return (
-    <View style={styles.stepper} accessible accessibilityLabel={`${label} ${fmt(minute)}`} accessibilityRole="adjustable"
+    <View
+      style={styles.stepper}
+      accessible
+      accessibilityLabel={`${label} ${fmt(minute)}`}
+      accessibilityRole="adjustable"
       accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
       onAccessibilityAction={(e) => onChange(wrap(minute + (e.nativeEvent.actionName === 'increment' ? STEP : -STEP)))}
     >
@@ -19,9 +23,9 @@ function TimeStepper({ label, minute, onChange }: { label: string; minute: numbe
         {label}
       </Text>
       <View style={styles.stepRow}>
-        <IconButton icon="remove" label={`Earlier ${label}`} size={32} onPress={() => onChange(wrap(minute - STEP))} />
-        <Text variant="heading">{fmt(minute)}</Text>
-        <IconButton icon="add" label={`Later ${label}`} size={32} onPress={() => onChange(wrap(minute + STEP))} />
+        <IconButton icon="remove" label={`Earlier ${label}`} size={32} background="background" onPress={() => onChange(wrap(minute - STEP))} />
+        <Text variant="number">{fmt(minute)}</Text>
+        <IconButton icon="add" label={`Later ${label}`} size={32} background="background" onPress={() => onChange(wrap(minute + STEP))} />
       </View>
     </View>
   );
@@ -30,42 +34,47 @@ function TimeStepper({ label, minute, onChange }: { label: string; minute: numbe
 /** Repeat on chosen weekdays, optionally only inside a time window (e.g. the morning commute). */
 export function RecurrenceEditor({ value, onChange }: { value: Recurrence | null; onChange: (r: Recurrence | null) => void }) {
   return (
-    <View style={styles.wrap}>
-      <SwitchRow
+    <ListGroup>
+      <SwitchItem
         icon="repeat"
-        title="Repeat for commuting"
-        subtitle="Stays set after it rings and rings again on your next trip."
+        title="Repeat"
+        subtitle="Stays set after it rings, for your next trip"
         value={value != null}
         onChange={(on) => onChange(on ? { days: [1, 2, 3, 4, 5], window: null } : null)}
+        below={
+          value && (
+            <Chips
+              inset
+              accessibilityLabel="Repeat on days"
+              options={DAYS.map((d) => ({ value: d, label: WEEKDAY_SHORT[d] }))}
+              selected={value.days}
+              onChange={(d) => onChange({ ...value, days: value.days.includes(d) ? value.days.filter((x) => x !== d) : [...value.days, d] })}
+            />
+          )
+        }
       />
       {value && (
-        <>
-          <Chips
-            accessibilityLabel="Repeat on days"
-            options={DAYS.map((d) => ({ value: d, label: WEEKDAY_SHORT[d] }))}
-            selected={value.days}
-            onChange={(d) => onChange({ ...value, days: value.days.includes(d) ? value.days.filter((x) => x !== d) : [...value.days, d] })}
-          />
-          <SwitchRow
-            title="Only during a time window"
-            subtitle="Avoids ringing when you pass by at other times."
-            value={value.window != null}
-            onChange={(on) => onChange({ ...value, window: on ? { startMinute: 7 * 60, endMinute: 10 * 60 } : null })}
-          />
-          {value.window && (
-            <View style={styles.window}>
-              <TimeStepper label="From" minute={value.window.startMinute} onChange={(startMinute) => onChange({ ...value, window: { ...value.window!, startMinute } })} />
-              <TimeStepper label="Until" minute={value.window.endMinute} onChange={(endMinute) => onChange({ ...value, window: { ...value.window!, endMinute } })} />
-            </View>
-          )}
-        </>
+        <SwitchItem
+          icon="time-outline"
+          title="Only at certain times"
+          subtitle="Won’t ring when you pass by at other times"
+          value={value.window != null}
+          onChange={(on) => onChange({ ...value, window: on ? { startMinute: 7 * 60, endMinute: 10 * 60 } : null })}
+          below={
+            value.window && (
+              <View style={styles.window}>
+                <TimeStepper label="From" minute={value.window.startMinute} onChange={(startMinute) => onChange({ ...value, window: { ...value.window!, startMinute } })} />
+                <TimeStepper label="Until" minute={value.window.endMinute} onChange={(endMinute) => onChange({ ...value, window: { ...value.window!, endMinute } })} />
+              </View>
+            )
+          }
+        />
       )}
-    </View>
+    </ListGroup>
   );
 }
 
 const styles = StyleSheet.create({
-  wrap: { gap: spacing.sm },
   window: { flexDirection: 'row', justifyContent: 'space-around' },
   stepper: { alignItems: 'center', gap: spacing.xs },
   stepRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
