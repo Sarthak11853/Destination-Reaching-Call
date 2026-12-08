@@ -16,6 +16,12 @@ export interface Preferences {
   vibration: VibrationId;
   sleepMode: boolean;
   signalLossWarnings: boolean;
+  /**
+   * Android: keep the location service running for the whole journey, started when the
+   * alarm is set. Android forbids starting it later from the background, so this is
+   * what makes offline tracking and the approach phase dependable.
+   */
+  continuousTracking: boolean;
   theme: ThemePreference;
   units: UnitSystem;
   onboardingComplete: boolean;
@@ -31,6 +37,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   vibration: 'standard',
   sleepMode: true,
   signalLossWarnings: true,
+  continuousTracking: true,
   theme: 'system',
   units: 'metric',
   onboardingComplete: false,

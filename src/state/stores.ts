@@ -55,8 +55,10 @@ export interface PreferencesState {
 }
 export const preferencesPersistence = createPersistentStore<PreferencesState>({
   key: 'nearyet/preferences',
-  version: 1,
+  version: 2,
   initial: () => ({ prefs: DEFAULT_PREFERENCES }),
+  // v1 → v2 added preferences; keep the user's choices and fill in the new defaults.
+  migrate: (data, from) => (from === 1 ? { prefs: { ...DEFAULT_PREFERENCES, ...(data as Partial<PreferencesState>).prefs } } : null),
   saveMode: 'auto',
 });
 

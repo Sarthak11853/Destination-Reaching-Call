@@ -7,11 +7,11 @@ import type { LocationFix } from '../domain/geo/types';
 import { filterFixes } from '../domain/monitoring/fixAssessment';
 import { planRegions } from '../domain/monitoring/regionPlanner';
 import { parseRingId } from '../domain/monitoring/rings';
-import { planTracking, type TrackingTier, trackingKey } from '../domain/monitoring/trackingPolicy';
+import { planTracking, type TrackingTier, trackingKey, watchesSignal } from '../domain/monitoring/trackingPolicy';
 import { newId } from '../lib/id';
 import { Mutex } from '../lib/mutex';
 import { alarmsPersistence, historyActions, hydrateAll, preferencesPersistence, resetAll } from '../state/stores';
-import type { EnginePorts } from './ports';
+import type { EnginePorts, TrackingResult } from './ports';
 
 export type UserAlarmAction = Extract<
   AlarmEvent,
@@ -20,10 +20,14 @@ export type UserAlarmAction = Extract<
 
 /**
  * What monitoring is doing right now, for the UI.
- * 'backup' = no internet on Android, so GPS is checked every few minutes instead of
- * relying on geofences.
+ * - geofences: only OS geofences (far away, no location service).
+ * - journey:   Android whole-journey service, low-power positions while online.
+ * - backup:    offline: GPS every 15 s – 2 min instead of relying on geofences.
+ * - tracking:  close to the destination.
+ * - limited:   updates run without a foreground service, so the OS throttles them.
+ * - blocked:   the OS refused location updates.
  */
-export type MonitoringHealth = 'idle' | 'geofences' | 'backup' | 'tracking' | 'blocked';
+export type MonitoringHealth = 'idle' | 'geofences' | 'journey' | 'backup' | 'tracking' | 'limited' | 'blocked';
 
 /**
  * Orchestrates alarms: feeds OS events through the pure reducer, executes the
@@ -43,6 +47,10 @@ export class MonitoringEngine {
   private watchdogDueAt: number | null = null;
   private watchdogTimeoutMs: number = SIGNAL_WATCHDOG.timeoutMs;
   private trackedDestinations: string[] = [];
+  /** The last apply ended 'limited' or 'blocked': retry when a service may start. */
+  private degraded: 'limited' | 'blocked' | null = null;
+  /** Destinations the "tracking is limited" notice was shown for (once per journey). */
+  private degradedNoticeKey: string | null = null;
   private health: MonitoringHealth = 'idle';
   private readonly healthListeners = new Set<(h: MonitoringHealth) => void>();
 
@@ -262,22 +270,28 @@ export class MonitoringEngine {
       }
     }
 
-    const env = { coarseAvailable: await this.ports.connectivity.coarseLocationAvailable().catch(() => true) };
+    const prefs = preferencesPersistence.store.getState().prefs;
+    const env = {
+      coarseAvailable: await this.ports.connectivity.coarseLocationAvailable().catch(() => true),
+      holdService: this.ports.tracking.holdsServiceForJourney && prefs.continuousTracking !== false,
+    };
     const tracking = planTracking(alarms, clock, this.tier, env);
     const key = trackingKey(tracking);
-    let blocked = false;
-    if (forceStop || key !== this.appliedTrackingKey) {
-      const result = await this.ports.tracking.apply(tracking).catch(() => 'blocked' as const);
-      blocked = result === 'blocked';
-      this.appliedTrackingKey = blocked ? null : key;
-      if (blocked) await this.ports.alerts.trackingBlocked(tracking.destinations).catch(() => undefined);
-      else if (tracking.tier !== 'off') await this.ports.alerts.clearTrackingBlocked().catch(() => undefined);
+    // A degraded session is retried as soon as the app is on screen (where Android lets
+    // the service start) — never in a loop from the background.
+    const retry = this.degraded !== null && tracking.tier !== 'off' && this.ports.tracking.canStartService();
+    let result: TrackingResult | null = null;
+    if (forceStop || key !== this.appliedTrackingKey || retry) {
+      result = await this.ports.tracking.apply(tracking).catch(() => 'blocked' as const);
+      this.appliedTrackingKey = key;
+      this.degraded = result === 'limited' || result === 'blocked' ? result : null;
+      await this.noticeDegraded(this.degraded ? tracking.destinations : null);
     }
     const previousTier = this.tier;
-    this.tier = blocked ? 'off' : tracking.tier;
+    if (result !== 'blocked') this.tier = tracking.tier;
     this.trackedDestinations = tracking.destinations;
 
-    if (this.tier === 'off') {
+    if (!watchesSignal(this.tier)) {
       await this.setWatchdog(null, []);
     } else {
       // Slow offline checks need a longer silence before "signal lost" is believable.
@@ -288,16 +302,32 @@ export class MonitoringEngine {
     }
 
     this.setHealth(
-      blocked
-        ? 'blocked'
+      this.degraded && tracking.tier !== 'off'
+        ? this.degraded
         : this.tier === 'backup'
           ? 'backup'
-          : this.tier !== 'off'
-            ? 'tracking'
-            : plan.geofences.length
-              ? 'geofences'
-              : 'idle',
+          : this.tier === 'cruise'
+            ? 'journey'
+            : this.tier !== 'off'
+              ? 'tracking'
+              : plan.geofences.length
+                ? 'geofences'
+                : 'idle',
     );
+  }
+
+  /** One notice per journey when tracking is degraded; cleared once it recovers. */
+  private async noticeDegraded(destinations: string[] | null) {
+    const { alerts } = this.ports;
+    if (destinations) {
+      const key = destinations.join(',');
+      if (key === this.degradedNoticeKey) return;
+      this.degradedNoticeKey = key;
+      await alerts.trackingBlocked(destinations).catch(() => undefined);
+    } else if (this.degradedNoticeKey !== null) {
+      this.degradedNoticeKey = null;
+      await alerts.clearTrackingBlocked().catch(() => undefined);
+    }
   }
 
   /** Pushes the signal-loss warning back while good fixes keep arriving. */

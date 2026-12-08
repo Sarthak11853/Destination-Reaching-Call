@@ -73,7 +73,7 @@ describe('tracking policy', () => {
   });
 
   describe('offline (no Wi-Fi/cell positioning)', () => {
-    const offline = { coarseAvailable: false };
+    const offline = { coarseAvailable: false, holdService: false };
 
     it('checks GPS occasionally instead of trusting geofences when far away', () => {
       expect(tierForAlarm(makeAlarm(), clock(), 'off', offline)).toBe('backup');
@@ -82,10 +82,10 @@ describe('tracking policy', () => {
 
     it('spaces checks by how soon the approach ring could be reached', () => {
       // train: top speed 90 m/s; approach edge 1000 + 4800 m
-      expect(backupIntervalMs(withFix(200_000), clock())).toBe(300_000); // ~36 min away at top speed
+      expect(backupIntervalMs(withFix(200_000), clock())).toBe(120_000); // ~36 min away: capped at 2 min
       expect(backupIntervalMs(withFix(20_000), clock())).toBe(60_000); // ~2.6 min away
-      expect(backupIntervalMs(withFix(7_000), clock())).toBe(30_000);
-      expect(backupIntervalMs(makeAlarm(), clock())).toBe(60_000); // distance unknown
+      expect(backupIntervalMs(withFix(7_000), clock())).toBe(15_000);
+      expect(backupIntervalMs(makeAlarm(), clock())).toBe(30_000); // distance unknown
     });
 
     it('uses GPS for the approach tier, since balanced accuracy needs internet', () => {
@@ -96,6 +96,28 @@ describe('tracking policy', () => {
     it('still uses nothing for alarms that cannot ring', () => {
       const paused = reduceAlarm(makeAlarm(), { type: 'pause' }, clock()).alarm;
       expect(planTracking([paused], clock(), 'off', offline).tier).toBe('off');
+    });
+  });
+
+  describe('whole-journey service (Android)', () => {
+    const held = { coarseAvailable: true, holdService: true };
+
+    it('keeps a low-power service far away instead of nothing', () => {
+      expect(planTracking([withFix(60_000)], clock(), 'off', held)).toMatchObject({ tier: 'cruise', accuracy: 'low', timeIntervalMs: 120_000 });
+      expect(planTracking([withFix(5_000)], clock(), 'cruise', held)).toMatchObject({ tier: 'approach', accuracy: 'balanced' });
+    });
+
+    it('switches the held service to GPS when offline', () => {
+      expect(planTracking([withFix(60_000)], clock(), 'cruise', { ...held, coarseAvailable: false })).toMatchObject({ tier: 'backup', accuracy: 'high' });
+    });
+
+    it('holds the service through a snooze, but not while paused', () => {
+      const ringing = reduceAlarm(makeAlarm(), { type: 'regionEnter', ring: 'arrival' }, clock()).alarm;
+      const snoozed = reduceAlarm(ringing, { type: 'snoozeFor', minutes: 5 }, clock()).alarm;
+      expect(snoozed.runtime.status).toBe('snoozed');
+      expect(planTracking([snoozed], clock(), 'final', held).tier).toBe('cruise');
+      const paused = reduceAlarm(makeAlarm(), { type: 'pause' }, clock()).alarm;
+      expect(planTracking([paused], clock(), 'cruise', held).tier).toBe('off');
     });
   });
 

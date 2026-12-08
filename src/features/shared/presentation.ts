@@ -34,13 +34,17 @@ export function alarmStatus(alarm: Alarm): { label: string; tone: ColorName } {
 export function monitoringLine(health: MonitoringHealth): { label: string; tone: ColorName } | null {
   switch (health) {
     case 'geofences':
-      return { label: 'Low-power monitoring · GPS off until you’re close', tone: 'success' };
+      return { label: 'Resting · GPS wakes up as you get close', tone: 'success' };
+    case 'journey':
+      return { label: 'Riding along with you · low power', tone: 'success' };
     case 'backup':
-      return { label: 'Offline · checking GPS every few minutes', tone: 'warning' };
+      return { label: 'Offline · following you with GPS', tone: 'accent' };
     case 'tracking':
-      return { label: 'Close by · watching your approach', tone: 'accent' };
+      return { label: 'Nearly there · watching closely', tone: 'accent' };
+    case 'limited':
+      return { label: 'Android is limiting tracking · open NearYet once', tone: 'warning' };
     case 'blocked':
-      return { label: 'Background tracking blocked · relying on geofence', tone: 'warning' };
+      return { label: 'Location updates refused · relying on geofence', tone: 'warning' };
     case 'idle':
       return null;
   }

@@ -63,7 +63,7 @@ This takes 2–5 minutes. Yellow `WARN` lines are normal. Red `ERR!` lines are n
 npm run verify
 ```
 
-This checks the code. The end should say **Tests: 65 passed, 65 total**.
+This checks the code. The end should say **Tests: 70 passed, 70 total**.
 
 ## Step 4 — Create an Expo account and log in
 

@@ -132,9 +132,9 @@ and **ring distance** (Journey screen / History).
 | 4 | Force-stopped (Android) | *Settings → Apps → Force stop* | **Does not ring** until the app is opened again. This is an OS rule (see LIMITATIONS) |
 | 5 | Force-quit (iOS) | Swipe up in app switcher | Region monitoring relaunches the app; the location-triggered backup notification also fires |
 | 6 | Reboot | Restart the phone mid-journey, don't open NearYet | Android: geofences restored at boot. iOS: regions persist. Rings |
-| 7 | No internet | Airplane mode with location on (or Wi-Fi and mobile data off), then open NearYet once | Rings; Journey shows “You’re offline”; on Android the GPS backup notification appears (“Watching your journey offline”); map shows the saved area or the offline pill |
+| 7 | No internet | Start the alarm, lock the phone, then switch on airplane mode with location on (or Wi-Fi and mobile data off). Don't open NearYet again | Rings; the “On the way to …” notification stays the whole trip; no “Tap once…” notification appears |
 | 7b | Offline from the start | Set an alarm with no connection at all (saved place or pasted coordinates) | Search lists saved and recent places; alarm starts within ~10 s; rings |
-| 7c | Connection drops mid-trip | Start online, then turn data off during the trip | Backup tier starts at the next location/geofence event or when the app is opened; rings |
+| 7c | Reboot mid-trip | Start an alarm, restart the phone, don't open NearYet | One “Tap once to keep following your trip” notification; after opening NearYet, Journey shows normal tracking |
 | 8 | Weak GPS | Bus or train interior, dense city | Rings, possibly late; no false ring from a single bad fix |
 | 9 | No GPS (tunnel or metro) | Underground segment near the destination | Signal-loss warning after about 6 minutes without fixes; rings on the first good fix inside |
 | 10 | Battery saver | Android: battery saver on; iOS: Low Power Mode | Readiness warns; alarm still rings (geofence latency may grow) |

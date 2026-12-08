@@ -107,14 +107,26 @@ export function JourneyScreen() {
       )}
       {health === 'backup' && (
         <Notice
-          title="You’re offline"
-          body="NearYet checks your position with GPS every few minutes until you’re close, then follows you continuously. No internet is needed for the alarm."
+          tone="info"
+          title="You’re offline, and that’s fine"
+          body="NearYet follows you with GPS, every 15 s to 2 min, more often as you get close. GPS needs a view of the sky: deep inside a building or underground it can lose you for a while."
           icon="cloud-offline-outline"
         />
       )}
-      {!online && health !== 'backup' && <Notice title="You’re offline" body="The alarm works without internet. Only map streets and search need a connection." icon="cloud-offline-outline" />}
-      {health === 'blocked' && (
-        <Notice tone="warning" title="Precise tracking was blocked" body="Keep NearYet open for a moment so tracking can restart, or check battery settings." action={{ label: 'Retry now', onPress: () => void engine.reconcile() }} />
+      {!online && health !== 'backup' && health !== 'tracking' && (
+        <Notice title="You’re offline" body="Your alarm works without internet. Only map streets and search need a connection." icon="cloud-offline-outline" />
+      )}
+      {(health === 'limited' || health === 'blocked') && (
+        <Notice
+          tone="warning"
+          title={health === 'limited' ? 'Android is holding tracking back' : 'Location updates were refused'}
+          body={
+            health === 'limited'
+              ? 'The location service couldn’t start in the background, so updates are rare. It restarts now that NearYet is open.'
+              : 'Check that location is set to “Allow all the time” and battery use is “Unrestricted”.'
+          }
+          action={{ label: health === 'limited' ? 'Restart tracking' : 'Check settings', onPress: () => (health === 'limited' ? void engine.reconcile() : router.push('/readiness')) }}
+        />
       )}
 
       <ListGroup>

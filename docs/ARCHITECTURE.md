@@ -40,26 +40,52 @@ trade feature breadth for fewer moving parts.
 * Leaving the approach ring by a hysteresis margin stops location updates
   immediately; the geofence will wake us again.
 
-### Offline: the backup tier
+### Android: one service for the whole journey
 
-Two things the online design relies on need the internet on Android: *Balanced*
-accuracy (Wi-Fi/cell positions are resolved by a network service) and, in practice,
-timely geofence detection. GPS itself needs no internet. So the tracking policy
+Android (12+) lets an app **start** a foreground location service only while it is on
+screen. expo-location enforces this strictly: `startLocationUpdatesAsync` with a
+`foregroundService` option throws `ForegroundServiceStartNotAllowedException` from the
+background, even when the service is already running and only the interval changes
+(`LocationModule.kt`). Every tier change made from a geofence event or a connectivity
+change was therefore refused.
+
+What Android does allow: reconfiguring a service that is already running. Re-registering
+the task without the `foregroundService` option makes `LocationTaskConsumer.setOptions`
+restart only the location request; with the app in the background it leaves the running
+service alone. So on Android (`TrackingPort.holdsServiceForJourney`, preference
+`continuousTracking`, on by default):
+
+1. **Start alarm** (the app is on screen) starts the service at once.
+2. The service is held while any alarm is armed, snoozed or ringing; only its request
+   changes, from the background if need be (`src/services/location/locationPorts.ts`).
+3. It stops when the last alarm ends (stopping is always allowed).
+
+If the service isn't running when a change must be made in the background (after a
+reboot, after the OS killed the process, or for a recurring alarm whose time window
+opens), updates still run but without a service, and Android throttles them to a few
+per hour. The port reports this as `limited`, the engine shows one notification per
+journey (never one per event), and retries as soon as the app is on screen.
+
+### Tiers, online and offline
+
+GPS needs no internet. Android's *Balanced* accuracy (Wi-Fi/cell positions resolved by
+a network service) and timely geofence callbacks do. The tracking policy
 (`src/domain/monitoring/trackingPolicy.ts`) takes a `LocationEnvironment` from the
 `ConnectivityPort` (`src/services/network/connectivity.ts`, expo-network):
 
-| Tier | Online | Offline (Android) |
-| --- | --- | --- |
-| Far away | geofences only, no location updates | **backup**: *High* (GPS) every 30 s – 5 min; the interval is about half the time to reach the approach ring at the mode's top speed (60 s if the distance is unknown) |
-| Approach | *Balanced*, 150 m filter | *High*, 150 m filter |
-| Final | *High*, 25 m filter | same |
+| Distance | Android, online | Android, offline | iOS |
+| --- | --- | --- | --- |
+| Far away | **cruise**: held service, low-power position every 2 min (geofences too) | **backup**: GPS every 15 s – 2 min; about half the time to reach the approach ring at the mode's top speed (30 s if unknown) | geofences only |
+| Approach | *Balanced*, 150 m filter | GPS, 150 m filter | *Balanced* |
+| Final | GPS, 25 m filter | GPS, 25 m filter | GPS |
 
-iOS keeps the online behaviour: Core Location positions without a data connection.
-The engine re-plans whenever connectivity changes while the app runs
-(`onConnectivityChange` → `engine.tick`), and on every geofence or location event.
-The signal-loss watchdog scales with the interval (≥ 3 missed updates, at least 6 min).
-One-off position reads (`getCurrentFix`) use `expo-location/next` `getPosition` with a
-timeout and a maximum cached age, so they never hang waiting for network positioning.
+With `continuousTracking` off, Android far away uses geofences only (like iOS) and the
+offline backup tier can only start from the foreground. The engine re-plans on every
+location fix, geofence event and connectivity change; the held service keeps the
+process alive, so the connectivity listener keeps working with the screen locked. The
+signal-loss warning runs only in the approach and final tiers. One-off position reads
+(`getCurrentFix`) use `expo-location/next` `getPosition` with a timeout and a maximum
+cached age, so they never hang waiting for network positioning.
 
 Why not geofences alone? Geofence callbacks can be delayed by 1–3 minutes and are
 measured with coarse signals. A train at 100 km/h covers 3–5 km in that time, so a

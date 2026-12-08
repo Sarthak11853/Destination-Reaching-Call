@@ -13,7 +13,19 @@ const DEST = { latitude: 48.8584, longitude: 2.2945 };
 function fakePorts() {
   let now = new Date(2026, 11, 2, 9, 0).getTime();
   const log: string[] = [];
-  const state = { regions: [] as PlannedRegion[], tracking: null as TrackingPlan | null, watchdog: null as number | null, blockTracking: false, online: true };
+  const state = {
+    regions: [] as PlannedRegion[],
+    tracking: null as TrackingPlan | null,
+    watchdog: null as number | null,
+    blockTracking: false,
+    online: true,
+    /** Android-like: hold one service for the journey; it starts only in the foreground. */
+    android: false,
+    foreground: true,
+    /** The service was never started in this runtime, so background updates are throttled. */
+    serviceHeld: false,
+    applies: [] as string[],
+  };
   const alerts: AlertPort = {
     ring: async (a) => void log.push(`ring:${a.id}`),
     silence: async (id) => void log.push(`silence:${id}`),
@@ -28,10 +40,22 @@ function fakePorts() {
   const ports: EnginePorts = {
     geofences: { apply: async (r) => void (state.regions = r), isRunning: async () => state.regions.length > 0 },
     tracking: {
+      get holdsServiceForJourney() {
+        return state.android;
+      },
+      canStartService: () => !state.android || state.foreground,
       apply: async (plan) => {
-        if (plan.tier !== 'off' && state.blockTracking) return 'blocked';
-        state.tracking = plan.tier === 'off' ? null : plan;
-        return plan.tier === 'off' ? 'stopped' : 'running';
+        state.applies.push(plan.tier);
+        if (plan.tier === 'off') {
+          state.tracking = null;
+          state.serviceHeld = false;
+          return 'stopped';
+        }
+        if (state.blockTracking) return 'blocked';
+        state.tracking = plan;
+        if (!state.android) return 'running';
+        if (state.foreground) state.serviceHeld = true;
+        return state.serviceHeld ? 'running' : 'limited';
       },
       isRunning: async () => state.tracking != null,
       cachedFix: async () => null,
@@ -108,6 +132,10 @@ describe('MonitoringEngine', () => {
     await engine.handleGeofenceEvent(`ny:approach:${alarm.id}`, 'enter');
     expect(f.log).toContain('blocked');
     expect(engine.getHealth()).toBe('blocked');
+    // Told once, not on every event.
+    await engine.handleLocationFixes([fixAt(3_000, f.now())]);
+    await engine.handleLocationFixes([fixAt(2_000, f.now() + 30_000)]);
+    expect(f.log.filter((l) => l === 'blocked')).toHaveLength(1);
     expect(f.state.regions.some((r) => r.id === `ny:arrival:${alarm.id}`)).toBe(true);
 
     await engine.handleGeofenceEvent(`ny:arrival:${alarm.id}`, 'enter');
@@ -155,18 +183,19 @@ describe('MonitoringEngine', () => {
     f.state.online = false;
     const engine = new MonitoringEngine(f.ports);
     const alarm = await engine.createAlarm(draft(), fixAt(200_000, f.now()));
-    expect(f.state.tracking).toMatchObject({ tier: 'backup', accuracy: 'high', timeIntervalMs: 300_000 });
+    expect(f.state.tracking).toMatchObject({ tier: 'backup', accuracy: 'high', timeIntervalMs: 120_000 });
     expect(engine.getHealth()).toBe('backup');
-    // Signal-loss warning allows for slow checks: 3 missed updates.
-    expect(f.state.watchdog).toBe(f.now() + 900_000);
+    // Far away, a lost signal (underground) is not worth a warning yet.
+    expect(f.state.watchdog).toBeNull();
 
     f.advance(40 * 60_000);
     await engine.handleLocationFixes([fixAt(9_000, f.now())]);
-    expect(f.state.tracking?.timeIntervalMs).toBe(30_000);
+    expect(f.state.tracking?.timeIntervalMs).toBe(15_000);
 
     f.advance(30_000);
     await engine.handleLocationFixes([fixAt(5_000, f.now())]);
     expect(f.state.tracking).toMatchObject({ tier: 'approach', accuracy: 'high' });
+    expect(f.state.watchdog).not.toBeNull();
 
     f.state.online = true;
     f.advance(30_000);
@@ -183,6 +212,49 @@ describe('MonitoringEngine', () => {
     await engine.createAlarm(draft(), fixAt(200_000, f.now()));
     expect(f.state.tracking).toBeNull();
     expect(engine.getHealth()).toBe('geofences');
+  });
+
+  describe('Android whole-journey service', () => {
+    it('starts the service with the alarm and reconfigures it from the background', async () => {
+      const f = fakePorts();
+      f.state.android = true;
+      const engine = new MonitoringEngine(f.ports);
+      const alarm = await engine.createAlarm(draft(), fixAt(200_000, f.now())); // on screen
+      expect(f.state.tracking).toMatchObject({ tier: 'cruise' });
+      expect(engine.getHealth()).toBe('journey');
+
+      // Phone locked, then the train loses its connection.
+      f.state.foreground = false;
+      f.state.online = false;
+      f.advance(60_000);
+      await engine.handleLocationFixes([fixAt(197_000, f.now())]);
+      expect(f.state.tracking).toMatchObject({ tier: 'backup', accuracy: 'high' });
+      expect(engine.getHealth()).toBe('backup');
+
+      f.advance(50 * 60_000);
+      await engine.handleLocationFixes([fixAt(1_500, f.now())]);
+      expect(f.state.tracking?.tier).toBe('final');
+      await engine.handleLocationFixes([fixAt(800, f.now() + 5_000)]);
+      expect(f.log).toContain(`ring:${alarm.id}`);
+      expect(f.log).not.toContain('blocked');
+    });
+
+    it('reports throttled tracking once, and recovers when the app is opened', async () => {
+      const f = fakePorts();
+      f.state.android = true;
+      f.state.foreground = false; // e.g. a recurring alarm's window opened in the background
+      const engine = new MonitoringEngine(f.ports);
+      await engine.createAlarm(draft(), fixAt(200_000, f.now()));
+      expect(engine.getHealth()).toBe('limited');
+      await engine.handleLocationFixes([fixAt(198_000, f.now() + 60_000)]);
+      await engine.handleLocationFixes([fixAt(196_000, f.now() + 120_000)]);
+      expect(f.log.filter((l) => l === 'blocked')).toHaveLength(1);
+      expect(f.state.applies).toHaveLength(1); // no retry loop in the background
+
+      f.state.foreground = true;
+      await engine.tick();
+      expect(engine.getHealth()).toBe('journey');
+    });
   });
 
   it('delete-all stops monitoring and erases data', async () => {

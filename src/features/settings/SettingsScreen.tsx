@@ -1,6 +1,6 @@
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
-import { Alert, Linking, StyleSheet, View } from 'react-native';
+import { Alert, Linking, Platform, StyleSheet, View } from 'react-native';
 import { MAP_ATTRIBUTION } from '../../config/providers';
 import { TRAVEL_MODE_ORDER, TRAVEL_MODES } from '../../domain/alarm/travelModes';
 import { formatDistance } from '../../domain/geo/format';
@@ -56,6 +56,22 @@ export function SettingsScreen() {
             value={prefs.signalLossWarnings}
             onChange={(signalLossWarnings: boolean) => update({ signalLossWarnings })}
           />
+          {Platform.OS === 'android' ? (
+            <SwitchItem
+              icon="footsteps-outline"
+              title="Follow the whole journey"
+              subtitle={
+                prefs.continuousTracking
+                  ? 'Recommended. Keeps tracking offline and when locked. Shows a notification during trips and uses a little more battery.'
+                  : 'Saves battery, but offline Android can’t restart tracking in the background, so alarms may ring late.'
+              }
+              value={prefs.continuousTracking}
+              onChange={(continuousTracking: boolean) => {
+                update({ continuousTracking });
+                void engine.reconcile();
+              }}
+            />
+          ) : null}
         </ListGroup>
       </Section>
 

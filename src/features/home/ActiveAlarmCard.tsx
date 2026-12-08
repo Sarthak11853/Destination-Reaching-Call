@@ -11,11 +11,12 @@ import { arrivalRadiusM } from '../../domain/monitoring/rings';
 import { engine } from '../../engine';
 import { usePreferences } from '../../state/hooks';
 import { Card, Icon, IconButton, StatusDot, Text } from '../../ui/components';
-import { spacing } from '../../ui/theme';
+import { spacing, useTheme } from '../../ui/theme';
 import { alarmStatus, TRAVEL_MODE_ICONS } from '../shared/presentation';
 
 export const ActiveAlarmCard = memo(function ActiveAlarmCard({ alarm, here }: { alarm: Alarm; here?: LatLng | null }) {
   const { units } = usePreferences();
+  const { colors } = useTheme();
   const status = alarmStatus(alarm);
   const { runtime, settings } = alarm;
   const distance = here ? distanceM(here, alarm.place.coordinate) : runtime.lastDistanceM;
@@ -31,6 +32,9 @@ export const ActiveAlarmCard = memo(function ActiveAlarmCard({ alarm, here }: { 
   return (
     <Card onPress={() => router.push({ pathname: '/journey/[id]', params: { id: alarm.id } })} accessibilityLabel={`${alarm.place.name}, ${status.label}`}>
       <View style={styles.top}>
+        <View style={[styles.mode, { backgroundColor: colors.accentMuted }]}>
+          <Icon name={TRAVEL_MODE_ICONS[settings.travelMode]} size={20} color="accent" />
+        </View>
         <View style={styles.flex}>
           <Text variant="headline" numberOfLines={1}>
             {alarm.place.name}
@@ -40,7 +44,7 @@ export const ActiveAlarmCard = memo(function ActiveAlarmCard({ alarm, here }: { 
           </Text>
         </View>
         {canPause ? (
-          <IconButton icon="pause" size={36} background="background" label={`Pause alarm for ${alarm.place.name}`} onPress={() => void engine.dispatch(alarm.id, { type: 'pause' })} />
+          <IconButton icon="pause" size={36} background="surfaceAlt" label={`Pause alarm for ${alarm.place.name}`} onPress={() => void engine.dispatch(alarm.id, { type: 'pause' })} />
         ) : runtime.status === 'paused' ? (
           <IconButton icon="play" size={36} background="primary" color="onPrimary" label={`Resume alarm for ${alarm.place.name}`} onPress={() => void engine.dispatch(alarm.id, { type: 'resume' })} />
         ) : null}
@@ -61,7 +65,6 @@ export const ActiveAlarmCard = memo(function ActiveAlarmCard({ alarm, here }: { 
           )}
         </View>
         <View style={styles.status}>
-          <Icon name={TRAVEL_MODE_ICONS[settings.travelMode]} size={16} color="textFaint" />
           <StatusDot tone={status.tone} label={status.label} />
         </View>
       </View>
@@ -71,7 +74,8 @@ export const ActiveAlarmCard = memo(function ActiveAlarmCard({ alarm, here }: { 
 
 const styles = StyleSheet.create({
   flex: { flex: 1, gap: 2 },
-  top: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md },
+  top: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  mode: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
   bottom: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', marginTop: spacing.lg },
   distance: { flex: 1, flexDirection: 'row', alignItems: 'baseline', gap: spacing.xs + 2 },
   status: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingBottom: 4 },

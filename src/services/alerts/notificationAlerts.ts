@@ -190,8 +190,8 @@ export const notificationAlerts: AlertPort = {
     await Notifications.scheduleNotificationAsync({
       identifier: TRACKING_BLOCKED_ID,
       content: {
-        title: 'Tap to improve arrival accuracy',
-        body: `Your alarm for ${destinations.join(', ') || 'your destination'} is still set, but precise tracking could not start in the background, so it may ring late. Open NearYet to fix this.`,
+        title: 'Tap once to keep following your trip',
+        body: `Android paused NearYet's location service (after a restart or by battery saving). Your alarm for ${destinations.join(', ') || 'your destination'} is still set, but may ring late until you open NearYet once.`,
         data,
       },
       trigger: isAndroid ? { channelId: STATUS_CHANNEL } : null,

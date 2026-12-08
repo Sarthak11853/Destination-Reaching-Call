@@ -1,17 +1,17 @@
 import { Children, Fragment, isValidElement, type ReactNode } from 'react';
 import { StyleSheet, Switch, View } from 'react-native';
 import { haptics } from '../haptics';
-import { type ColorName, radii, spacing, useTheme } from '../theme';
+import { type ColorName, radii, softShadow, spacing, useTheme } from '../theme';
 import { Icon, type IconName } from './Icon';
 import { Tappable } from './Pressable';
 import { Text } from './Text';
 
 /** Rows grouped on one soft panel, separated by inset hairlines (settings-style). */
 export function ListGroup({ children }: { children: ReactNode }) {
-  const { colors } = useTheme();
+  const { colors, dark } = useTheme();
   const rows = Children.toArray(children).filter(isValidElement);
   return (
-    <View style={[styles.group, { backgroundColor: colors.surface }]}>
+    <View style={[styles.group, { backgroundColor: colors.surface }, softShadow(dark)]}>
       {rows.map((row, i) => (
         <Fragment key={row.key ?? i}>
           {i > 0 && <View style={[styles.separator, { backgroundColor: colors.border }]} />}

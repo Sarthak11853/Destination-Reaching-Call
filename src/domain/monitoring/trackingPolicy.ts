@@ -8,25 +8,34 @@ import { outerTriggerRadiusM, trackingMarginsM } from './rings';
  * Decides how hard to use location hardware. One tracking session serves all alarms,
  * at the most demanding tier any alarm needs.
  *
- * - 'off'      geofences only: no GPS, no app code running.
- * - 'backup'   only when Wi-Fi/cell positioning is unavailable (Android without
- *              internet), so geofences can't be trusted: occasional GPS checks.
+ * - 'off'      geofences only: no location updates, no app code running.
+ * - 'cruise'   Android whole-journey service while online and far away: a low-power
+ *              (Wi-Fi/cell) position every couple of minutes. It exists so the service
+ *              is already running when it's needed: Android forbids starting it later
+ *              from the background.
+ * - 'backup'   far away without Wi-Fi/cell positioning (Android offline), where
+ *              geofences can't be trusted: GPS every 15 s – 2 min.
  * - 'approach' near the destination: Wi-Fi/cell accuracy (GPS when offline).
  * - 'final'    the last minute or so: GPS.
  */
-export type TrackingTier = 'off' | 'backup' | 'approach' | 'final';
+export type TrackingTier = 'off' | 'cruise' | 'backup' | 'approach' | 'final';
 
 /** What the phone can do on its own right now. */
 export interface LocationEnvironment {
   /** Wi-Fi/cell positioning works. OS geofences and balanced accuracy depend on it. */
   coarseAvailable: boolean;
+  /**
+   * Keep one location service running for the whole journey (Android). Once started in
+   * the foreground it can be reconfigured from the background, but never started there.
+   */
+  holdService: boolean;
 }
 
-export const ONLINE: LocationEnvironment = { coarseAvailable: true };
+export const ONLINE: LocationEnvironment = { coarseAvailable: true, holdService: false };
 
 export interface TrackingPlan {
   tier: TrackingTier;
-  accuracy: 'balanced' | 'high';
+  accuracy: 'low' | 'balanced' | 'high';
   distanceIntervalM: number;
   timeIntervalMs: number;
   activity: 'fitness' | 'automotive' | 'otherNavigation';
@@ -34,7 +43,7 @@ export interface TrackingPlan {
   destinations: string[];
 }
 
-const TIER_RANK: Record<TrackingTier, number> = { off: 0, backup: 1, approach: 2, final: 3 };
+export const TIER_RANK: Record<TrackingTier, number> = { off: 0, cruise: 1, backup: 2, approach: 3, final: 4 };
 /** A distance older than this no longer decides the tier on its own. */
 const DISTANCE_TRUST_MS = 15 * 60_000;
 
@@ -49,6 +58,17 @@ export function isTrackable(alarm: Alarm, clock: Clock): boolean {
   return true;
 }
 
+/**
+ * Whether the journey is still on, so a held service should stay up: also through a
+ * snooze or while ringing, because the service couldn't be restarted afterwards.
+ */
+function journeyOngoing(alarm: Alarm, clock: Clock): boolean {
+  const { status } = alarm.runtime;
+  if (status !== 'armed' && status !== 'snoozed' && status !== 'ringing') return false;
+  if (alarm.settings.recurrence && !isRecurrenceActive(alarm.settings.recurrence, clock)) return false;
+  return true;
+}
+
 /** The alarm's last distance, if recent enough to plan with. */
 function trustedDistanceM(alarm: Alarm, clock: Clock): number | null {
   const { lastDistanceM: d, lastFixAt } = alarm.runtime;
@@ -56,8 +76,8 @@ function trustedDistanceM(alarm: Alarm, clock: Clock): number | null {
 }
 
 export function tierForAlarm(alarm: Alarm, clock: Clock, currentTier: TrackingTier, env: LocationEnvironment = ONLINE): TrackingTier {
-  if (!isTrackable(alarm, clock)) return 'off';
-  const fallback: TrackingTier = env.coarseAvailable ? 'off' : 'backup';
+  if (!isTrackable(alarm, clock)) return env.holdService && journeyOngoing(alarm, clock) ? 'cruise' : 'off';
+  const fallback: TrackingTier = !env.coarseAvailable ? 'backup' : env.holdService ? 'cruise' : 'off';
   const d = trustedDistanceM(alarm, clock);
   if (d != null) {
     const outer = outerTriggerRadiusM(alarm);
@@ -72,7 +92,7 @@ export function tierForAlarm(alarm: Alarm, clock: Clock, currentTier: TrackingTi
 
 /**
  * Offline backup interval for one alarm: about half the time it would take to reach
- * the approach ring at the mode's top speed, so at least one GPS check lands before it.
+ * the approach ring at the mode's top speed, so at least one GPS fix lands before it.
  */
 export function backupIntervalMs(alarm: Alarm, clock: Clock): number {
   const d = trustedDistanceM(alarm, clock);
@@ -108,6 +128,8 @@ export function planTracking(alarms: Alarm[], clock: Clock, currentTier: Trackin
       return { tier, accuracy: env.coarseAvailable ? 'balanced' : 'high', distanceIntervalM: 150, timeIntervalMs: 30_000, activity, destinations };
     case 'backup':
       return { tier, accuracy: 'high', distanceIntervalM: 0, timeIntervalMs: backupInterval, activity, destinations };
+    case 'cruise':
+      return { tier, accuracy: 'low', distanceIntervalM: 0, timeIntervalMs: TRACKING.cruiseIntervalMs, activity, destinations };
     case 'off':
       return { tier, accuracy: 'balanced', distanceIntervalM: 0, timeIntervalMs: 0, activity, destinations };
   }
@@ -117,3 +139,6 @@ export function planTracking(alarms: Alarm[], clock: Clock, currentTier: Trackin
 export function trackingKey(plan: TrackingPlan): string {
   return plan.tier === 'off' ? 'off' : `${plan.tier}|${plan.accuracy}|${plan.distanceIntervalM}|${plan.timeIntervalMs}|${plan.activity}|${plan.destinations.join(',')}`;
 }
+
+/** The signal-loss warning only makes sense while closing in on the destination. */
+export const watchesSignal = (tier: TrackingTier) => tier === 'approach' || tier === 'final';

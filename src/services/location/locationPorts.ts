@@ -1,4 +1,5 @@
 import * as Location from 'expo-location';
+import { AppState, Platform } from 'react-native';
 import { Location as LocationNext, LocationProfile } from 'expo-location/next';
 import type { LocationFix } from '../../domain/geo/types';
 import type { PlannedRegion } from '../../domain/monitoring/regionPlanner';
@@ -35,44 +36,84 @@ const ACTIVITY: Record<TrackingPlan['activity'], Location.ActivityType> = {
   otherNavigation: Location.ActivityType.OtherNavigation,
 };
 
-const SERVICE_TEXT: Record<Exclude<TrackingPlan['tier'], 'off'>, { title: string; body: (places: string) => string }> = {
-  backup: {
-    title: 'Watching your journey offline',
-    body: (places) => `No internet, so NearYet checks GPS every few minutes for ${places}. Your location stays on this phone.`,
-  },
-  approach: { title: 'Watching your approach', body: (places) => `Arrival alarm for ${places}. Your location stays on this phone.` },
-  final: { title: 'Almost there', body: (places) => `Arrival alarm for ${places}. Your location stays on this phone.` },
+const ACCURACY: Record<TrackingPlan['accuracy'], Location.Accuracy> = {
+  low: Location.Accuracy.Low,
+  balanced: Location.Accuracy.Balanced,
+  high: Location.Accuracy.High,
 };
+
+const isAndroid = Platform.OS === 'android';
+
+/**
+ * Android only lets a foreground location service *start* while the app is on screen
+ * (expo-location throws ForegroundServiceStartNotAllowedException otherwise, even to
+ * change a running service). Reconfiguring a running service from the background is
+ * allowed if the request leaves out the `foregroundService` option: the running
+ * service is kept and only the location request changes. This flag records that this
+ * JS runtime started the service; after a process restart it is false, and updates
+ * without a service are throttled by the OS — reported as 'limited'.
+ */
+let serviceHeld = false;
 
 /** Background location updates, used only when needed (see trackingPolicy). */
 export const expoTracking: TrackingPort = {
+  holdsServiceForJourney: isAndroid,
+  canStartService: () => !isAndroid || AppState.currentState === 'active',
+
   async apply(plan) {
     if (plan.tier === 'off') {
+      serviceHeld = false;
       if (await Location.hasStartedLocationUpdatesAsync(LOCATION_TASK)) await Location.stopLocationUpdatesAsync(LOCATION_TASK);
       return 'stopped';
     }
-    const text = SERVICE_TEXT[plan.tier];
+    const places = plan.destinations.join(', ');
+    const request: Location.LocationTaskOptions = {
+      accuracy: ACCURACY[plan.accuracy],
+      distanceInterval: plan.distanceIntervalM,
+      timeInterval: plan.timeIntervalMs,
+      activityType: ACTIVITY[plan.activity],
+      // A train standing at a station must not pause updates.
+      pausesUpdatesAutomatically: false,
+      // Honest: iOS shows the blue location pill while we track.
+      showsBackgroundLocationIndicator: true,
+    };
+    const withService: Location.LocationTaskOptions = {
+      ...request,
+      foregroundService: {
+        // One wording for every tier: from the background the text can't be updated.
+        notificationTitle: `On the way to ${places}`,
+        notificationBody: 'NearYet will wake you as you arrive. Your location stays on this phone.',
+        notificationColor: '#8B7CF6',
+        killServiceOnDestroy: false,
+      },
+    };
+
+    if (!isAndroid) {
+      try {
+        await Location.startLocationUpdatesAsync(LOCATION_TASK, withService);
+        return 'running';
+      } catch (e) {
+        console.warn('[tracking] could not start location updates', e);
+        return 'blocked';
+      }
+    }
+
+    if (AppState.currentState === 'active') {
+      try {
+        await Location.startLocationUpdatesAsync(LOCATION_TASK, withService);
+        serviceHeld = true;
+        return 'running';
+      } catch (e) {
+        // Usually the app left the screen a moment ago; fall through.
+        console.warn('[tracking] could not start the location service', e);
+      }
+    }
     try {
-      await Location.startLocationUpdatesAsync(LOCATION_TASK, {
-        accuracy: plan.accuracy === 'high' ? Location.Accuracy.High : Location.Accuracy.Balanced,
-        distanceInterval: plan.distanceIntervalM,
-        timeInterval: plan.timeIntervalMs,
-        activityType: ACTIVITY[plan.activity],
-        // A train standing at a station must not pause updates.
-        pausesUpdatesAutomatically: false,
-        // Honest: iOS shows the blue location pill while we track.
-        showsBackgroundLocationIndicator: true,
-        foregroundService: {
-          notificationTitle: text.title,
-          notificationBody: text.body(plan.destinations.join(', ')),
-          notificationColor: '#5B5BD6',
-          killServiceOnDestroy: false,
-        },
-      });
-      return 'running';
+      await Location.startLocationUpdatesAsync(LOCATION_TASK, request);
+      return serviceHeld ? 'running' : 'limited';
     } catch (e) {
-      // Typically Android 12+ refusing a foreground-service start from the background.
-      console.warn('[tracking] could not start location updates', e);
+      // Without "Allow all the time", Android refuses background location requests.
+      console.warn('[tracking] could not change location updates in the background', e);
       return 'blocked';
     }
   },

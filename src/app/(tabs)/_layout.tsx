@@ -5,7 +5,7 @@ import { useTheme } from '../../ui/theme';
 
 const tab = (title: string, icon: string) => ({
   title,
-  tabBarIcon: ({ focused }: { focused: boolean }) => <Icon name={(focused ? icon : `${icon}-outline`) as IconName} size={23} color={focused ? 'text' : 'textFaint'} />,
+  tabBarIcon: ({ focused }: { focused: boolean }) => <Icon name={(focused ? icon : `${icon}-outline`) as IconName} size={23} color={focused ? 'primary' : 'textFaint'} />,
 });
 
 export default function TabsLayout() {
@@ -14,10 +14,10 @@ export default function TabsLayout() {
     <Tabs
       screenOptions={{
         headerShown: false,
-        tabBarActiveTintColor: colors.text,
+        tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: colors.textFaint,
         tabBarLabelStyle: { fontSize: 11, fontWeight: '500' },
-        tabBarStyle: { backgroundColor: colors.background, borderTopColor: colors.border, borderTopWidth: StyleSheet.hairlineWidth, elevation: 0 },
+        tabBarStyle: { backgroundColor: colors.surface, borderTopColor: colors.border, borderTopWidth: StyleSheet.hairlineWidth, elevation: 0 },
         sceneStyle: { backgroundColor: colors.background },
       }}
     >

@@ -4,16 +4,19 @@ NearYet wakes you up before your stop. Pick a destination, choose how close you 
 to be warned, put the phone in your pocket — NearYet rings when you get there, with
 the screen locked or another app open.
 
-* **Battery first.** While you are far away the OS watches a geofence and NearYet's
-  code does not run at all. Location updates start only near the destination, and GPS
-  only in the last minute or so of travel. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+* **Battery aware.** Far away, iOS relies on a geofence and NearYet's code doesn't run.
+  Android keeps one low-power location service for the trip (Android won't let it start
+  later from the background), using Wi-Fi/cell positions every 2 minutes while online.
+  Full GPS runs only in the last minute or so of travel, or every 15 s – 2 min while
+  offline. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 * **Private.** No account, no server, no analytics. Your location is never uploaded or
   stored as a trail; only destinations, saved places and a capped alarm history are kept
   on the device. *Settings → Delete all data* removes everything.
-* **Works offline.** Alarm logic, GPS, sounds and storage are on-device. Offline,
-  NearYet switches from network-assisted geofencing to periodic GPS, search falls back
-  to your saved and recent places, and the map around each active alarm is kept for
-  offline use.
+* **Works offline.** Alarm logic, GPS, sounds and storage are on-device. On Android
+  the location service starts with the alarm and stays for the whole trip, switching to
+  GPS every 15 s – 2 min when there's no internet; search falls back to your saved and
+  recent places, and the map around each active alarm is kept for offline use. GPS
+  still needs a view of the sky (see LIMITATIONS).
 * **Honest.** The readiness check tells you exactly what could stop an alarm from
   ringing on *your* phone. See [docs/LIMITATIONS.md](docs/LIMITATIONS.md).
 
@@ -105,7 +108,7 @@ simulator is compiled out (see [docs/TESTING.md](docs/TESTING.md#release-bundle-
 | Location — while using | both | Show distance, set the "already inside" check, foreground map |
 | Location — always / background | both | Geofences and near-destination tracking while the phone is locked. Requested on the onboarding screen, after an in-app explanation. Required on Android. On iOS, with "While Using" only, the system-delivered arrival notification still fires, but approach tracking and early warnings need "Always" (see LIMITATIONS) |
 | Notifications | both | The arrival alarm itself |
-| Foreground service (location) | Android | Required by Android for location updates in the background; shows "Watching your approach to …" while active, only near the destination |
+| Foreground service (location) | Android | Required by Android for location updates in the background; shows "On the way to …" for the whole trip (it can only be started while the app is open, so it starts with the alarm). Settings → *Follow the whole journey* turns this off |
 | Exact alarms | Android 12+ | Exact timing for snooze and sleep-mode follow-ups; without it timing is best-effort |
 | Boot completed | Android | Restore geofences after a reboot |
 | Vibrate | Android | Vibration patterns |

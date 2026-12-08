@@ -34,12 +34,14 @@ export const TRACKING = {
   /** Leaving the approach ring by this factor stops tracking (hysteresis). */
   exitHysteresisFactor: 1.3,
   /**
-   * Offline backup (Android without internet, where OS geofences go quiet): GPS checks
+   * Offline backup (Android without internet, where OS geofences go quiet): GPS fixes
    * spaced to about half the fastest possible time to reach the approach ring, picked
-   * from these steps so location updates restart rarely.
+   * from these steps (at most 2 minutes apart) so location updates restart rarely.
    */
-  backupIntervalStepsMs: [30_000, 60_000, 120_000, 300_000] as readonly number[],
-  backupIntervalUnknownMs: 60_000,
+  backupIntervalStepsMs: [15_000, 30_000, 60_000, 120_000] as readonly number[],
+  backupIntervalUnknownMs: 30_000,
+  /** Whole-journey service while online and far away: a low-power position this often. */
+  cruiseIntervalMs: 120_000,
 } as const;
 
 export const RECURRING = {

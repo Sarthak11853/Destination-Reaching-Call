@@ -15,9 +15,22 @@ export interface GeofencePort {
   isRunning(): Promise<boolean>;
 }
 
-export type TrackingResult = 'running' | 'stopped' | 'blocked';
+/**
+ * - running: updates flow from a proper (foreground) location service.
+ * - limited: updates are registered, but without a foreground service, so the OS
+ *   throttles them (Android: a few per hour in the background).
+ * - blocked: the OS refused the request.
+ */
+export type TrackingResult = 'running' | 'stopped' | 'limited' | 'blocked';
 
 export interface TrackingPort {
+  /**
+   * Android: the location service may start only while the app is on screen, so it is
+   * started when the alarm is set and held for the whole journey.
+   */
+  readonly holdsServiceForJourney: boolean;
+  /** Whether a location service may be started right now (the app is on screen). */
+  canStartService(): boolean;
   /** Starts, reconfigures or stops background location updates. */
   apply(plan: TrackingPlan): Promise<TrackingResult>;
   isRunning(): Promise<boolean>;
@@ -33,7 +46,7 @@ export interface AlertPort {
   cancelSnooze(alarmId: string): Promise<void>;
   /** Schedules (or with null, cancels) the OS-delivered "location signal lost" warning. */
   setSignalWatchdog(at: number | null, destinations: string[]): Promise<void>;
-  /** Precise tracking could not start in the background (OS restriction). */
+  /** Tracking is limited or refused by the OS; shown once per journey, not per event. */
   trackingBlocked(destinations: string[]): Promise<void>;
   clearTrackingBlocked(): Promise<void>;
   cancelAll(): Promise<void>;
